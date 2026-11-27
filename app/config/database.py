@@ -5,6 +5,7 @@ client = None
 db = None
 memory_accounts = []
 memory_trades = []
+memory_logs = []
 
 
 async def connect_db():

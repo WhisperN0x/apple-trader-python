@@ -5,18 +5,33 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
         value: "3.11.10"
+      - key: TZ
+        value: America/Bogota
       - key: API_SECRET_KEY
         value: AppleTraderSecureKey2026_OCI
       - key: DAILY_PROFIT_TARGET_USD
-        value: "5.00"
+        value: "7.00"
+      - key: GOOD_DAY_TARGET_USD
+        value: "14.00"
+      - key: MAX_DAILY_LOSS_USD
+        value: "3.50"
       - key: MONGO_URI
+        sync: false
+      - key: VAULT_MASTER_KEY
         sync: false
       - key: GEMINI_API_KEY
         sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: DISCORD_WEBHOOK_URL
+        sync: false
+      - key: NOTION_API_KEY
+        sync: false
+      - key: NOTION_DATABASE_ID
         sync: false

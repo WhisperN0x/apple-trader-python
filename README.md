@@ -1,15 +1,19 @@
-# Apple Trader — Plataforma Autónoma Python (5 Agentes + Gemini AI + Bóveda Fernet AES-256)
+# Apple Trader v4 — Multi-Asset Autonomous AI Bot (Break-Even/Trailing + Microfractalidad 1H/5m + Auto-Backtest Nocturno + Telegram Interactivo + Macro Shield + Apple Stocks PWA)
 
-## Arquitectura Clara: Servidor vs. Cuentas de Brokers
-- **Variables de Entorno en Render (solo infraestructura):** `MONGO_URI`, `API_SECRET_KEY`, `GEMINI_API_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (y opcionales `DISCORD_WEBHOOK_URL`, `NOTION_API_KEY`, `NOTION_DATABASE_ID`).
-- **Cuentas de Brokers (se agregan desde tu celular en la pestaña Cuentas):** El servidor cifra cada `API Key` y `API Secret` con **Fernet AES-256** y los almacena en **MongoDB Atlas** para operar múltiples cuentas en paralelo.
+Sistema autónomo institucional en **Python 3.11 + FastAPI + Motor MongoDB + Scikit-Learn (MLP + RandomForest + HistGradientBoosting) + Google Gemini**.
 
-## Ecosistema Completo Incluido
-1. **5 Agentes Autónomos (`app/agents/`):**
-   - `smc_agent.py`: Análisis SMC (BOS, CHoCH, RSI, ATR, patrones M/N).
-   - `ml_agent.py`: Modelo `RandomForestClassifier` (Scikit-Learn) con reentrenamiento incremental.
-   - `gemini_agent.py`: Auditoría de señales SMC+ML y asistente interactivo en el panel de Brókers.
-   - `risk_agent.py`: Meta base **$7.00 USD**, piso blindado **90% ($6.30 USD)**, **Modo Día Bueno ($14.00 USD)**, stop diario **-$3.50 USD** y **Kill Switch (`CLOSE_ALL_AND_LOCK`)**.
-   - `orchestrator_agent.py`: Orquestador multi-cuenta con las **3 ventanas de Bogotá** (`8:35-11:30`, `14:00-15:50`, `19:00-23:00`) y reporte diario automático a las `23:05 Bogotá`.
-2. **Integraciones (`app/services/`):** Telegram, Discord y Notion.
-3. **PWA Instalable en iOS/Android (`app/static/`):** `manifest.json`, `sw.js`, estética Apple dark mode, Face ID (WebAuthn) + PIN de 4-6 dígitos + Modo Recuperación activables en `⚙️ Config`.
+## Nuevas Capacidades Integradas en v4
+1. **Break-Even y Trailing Stop Automático (`app/agents/orchestrator_agent.py`):**
+   - Al alcanzar `+0.9x ATR` de beneficio flotante, mueve el Stop Loss al precio de entrada (**Break-Even**).
+   - Al superar `+1.2x ATR`, activa **Trailing Stop dinámico** a `0.7x ATR` del precio actual para asegurar ganancias crecientes.
+2. **Microfractalidad Multi-Temporal 1H + 5m (`app/agents/smc_agent.py`):**
+   - Evalúa primero la dirección institucional macro en velas de **1 hora (`1Hour`)** y solo valida entradas en **5 minutos (`5Min`)** alineadas con esa estructura (`BOS`, `CHoCH`, `Order Block`, `Patrones M/N`).
+3. **Auto-Backtest Nocturno + Auto-Pausa de Activos Débiles (`app/agents/backtest_agent.py`, `app/agents/ml_agent.py`):**
+   - Cada noche a las **23:30 COT** descarga velas nuevas y reentrena la Red Neuronal MLP + RandomForest + HistGradientBoosting.
+   - Si un activo cae por debajo del 40% de acierto en sus últimas 15 operaciones, se pausa automáticamente.
+4. **Escudo Anti-Noticias Macro (`app/services/macro_calendar.py`):**
+   - Consulta el calendario económico cada 6 horas y pausa aperturas ±15 min alrededor de eventos USD de alto impacto (FOMC, CPI, NFP, PIB).
+5. **Bot de Telegram Interactivo (`app/services/telegram_bot.py`):**
+   - Comandos directos desde el chat: `/estado`, `/backtest`, `/ciclo`, `/noticias`, `/pausar`, `/reanudar`, `/ayuda`.
+6. **Gráficas estilo Apple Stocks + Anillo de Ahorro Acumulado (`app/static/index.html`):**
+   - Gráfico SVG interactivo por activo con precio en vivo, Entry, Take Profit y Stop Loss/Trailing, más anillo de ahorro acumulado hacia tu meta.

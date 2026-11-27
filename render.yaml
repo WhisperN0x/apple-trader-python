@@ -5,23 +5,24 @@ services:
     plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
         value: "3.11.10"
-      - key: TZ
-        value: America/Bogota
       - key: API_SECRET_KEY
         value: AppleTraderSecureKey2026_OCI
       - key: DAILY_PROFIT_TARGET_USD
         value: "7.00"
+      - key: DAILY_MAX_LOSS_USD
+        value: "-3.50"
       - key: GOOD_DAY_TARGET_USD
         value: "14.00"
-      - key: MAX_DAILY_LOSS_USD
-        value: "3.50"
+      - key: SAVING_GOAL_USD
+        value: "1200.00"
+      - key: SAVING_GOAL_NAME
+        value: "iPhone Duo"
+      - key: PUBLIC_BASE_URL
+        value: "https://trading-agent-pwa-1.onrender.com"
       - key: MONGO_URI
-        sync: false
-      - key: VAULT_MASTER_KEY
         sync: false
       - key: GEMINI_API_KEY
         sync: false

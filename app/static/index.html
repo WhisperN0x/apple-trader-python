@@ -1,668 +1,675 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Apple Trader v4 · Institutional Neural AI</title>
+  <link rel="manifest" href="/static/manifest.json" />
   <meta name="theme-color" content="#000000" />
-  <link rel="manifest" href="/manifest.json" />
-  <title>Apple Trader · 5 Agentes + Gemini</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+  <style>
+    body { background: #000000; color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; }
+    .glass { background: rgba(28, 28, 30, 0.78); backdrop-filter: blur(20px); border: 1px solid rgba(255,255,255,0.08); }
+  </style>
 </head>
-<body class="bg-black text-white min-h-screen pb-24 antialiased select-none">
+<body class="min-h-screen pb-24" x-data="traderApp()" x-init="init()">
 
-  <!-- PANTALLA DE BLOQUEO BIOMÉTRICO / PIN / RECUPERACIÓN -->
-  <div id="lockScreen" class="hidden fixed inset-0 z-50 bg-black/95 backdrop-blur-xl flex flex-col items-center justify-center px-6">
-    <div class="w-full max-w-sm bg-zinc-900/90 border border-zinc-800 rounded-3xl p-6 text-center space-y-4">
-      <div class="w-14 h-14 mx-auto rounded-2xl bg-blue-600/20 border border-blue-500/40 flex items-center justify-center text-2xl">🔒</div>
-      <div>
-        <h2 class="text-lg font-bold">Apple Trader Bloqueado</h2>
-        <p class="text-xs text-zinc-400 mt-1">Usa Face ID o ingresa tu PIN de seguridad</p>
-      </div>
-
-      <button id="faceIdUnlockBtn" onclick="unlockWithBiometrics()" class="hidden w-full py-3 rounded-xl bg-blue-600 font-semibold text-sm">
-        Desbloquear con Face ID / Huella
-      </button>
-
-      <div id="pinUnlockBox" class="hidden space-y-2">
-        <input id="pinAttemptInput" type="password" inputmode="numeric" maxlength="6" placeholder="Ingresa tu PIN" class="w-full text-center tracking-widest bg-black border border-zinc-800 rounded-xl px-3 py-3 text-base" />
-        <button onclick="unlockWithPin()" class="w-full py-3 rounded-xl bg-emerald-600 font-semibold text-sm">Entrar con PIN</button>
-      </div>
-
-      <button onclick="toggleRecoveryBox()" class="text-xs text-zinc-400 underline pt-1">
-        ¿Olvidaste tu PIN o falló Face ID? Modo Recuperación
-      </button>
-
-      <div id="recoveryBox" class="hidden pt-2 border-t border-zinc-800 space-y-2 text-left">
-        <p class="text-[11px] text-zinc-400">Ingresa tu Código de Recuperación (AT-2026-...) o la Clave Maestra del servidor (API_SECRET_KEY):</p>
-        <input id="recoveryInput" type="password" placeholder="AT-2026-... o API_SECRET_KEY" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-xs" />
-        <button onclick="recoverAccess()" class="w-full py-2.5 rounded-xl bg-amber-600 font-semibold text-xs">Restablecer Acceso</button>
-      </div>
-    </div>
-  </div>
-
-  <div class="max-w-lg mx-auto px-4 pt-5">
-    <!-- CABECERA -->
-    <div class="flex items-center justify-between mb-5">
-      <div>
-        <h1 class="text-2xl font-bold tracking-tight">Apple Trader</h1>
-        <p class="text-xs text-zinc-400">5 Agentes · Gemini AI · Bóveda AES-256</p>
-      </div>
-      <div class="flex items-center gap-2">
-        <button id="quickLockBtn" onclick="lockAppNow()" class="hidden text-xs px-2.5 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-300" title="Bloquear App">🔒</button>
-        <span id="statusBadge" class="text-xs font-semibold px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400">
-          Sin cuenta
-        </span>
-      </div>
-    </div>
-
-    <!-- 1. PESTAÑA INICIO -->
-    <section id="tab-home" class="space-y-4">
-      <div id="emptyCard" class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-6 text-center">
-        <h2 class="text-lg font-semibold mb-2">App lista sin datos precargados</h2>
-        <p class="text-xs text-zinc-400 leading-relaxed mb-4">
-          Las variables de entorno de Render son solo para el servidor (MongoDB, Gemini, Telegram). Tus cuentas de brokers se agregan desde tu celular en <b>Cuentas</b> con cifrado Fernet AES-256.
-        </p>
-        <button onclick="switchTab('accounts')" class="w-full py-3 rounded-xl bg-blue-600 font-semibold text-sm mb-2">
-          Agregar Cuenta de Broker
-        </button>
-        <button onclick="switchTab('brokers')" class="w-full py-3 rounded-xl bg-zinc-800 font-semibold text-sm text-zinc-200">
-          Ver Brókers y Asistente Gemini
+  <!-- Vinculacion Inicial -->
+  <template x-if="!apiKey">
+    <div class="min-h-screen flex items-center justify-center p-6">
+      <div class="glass rounded-3xl p-6 w-full max-w-md space-y-4">
+        <div class="text-xs uppercase tracking-widest text-emerald-400 font-semibold">Apple Trader v4 · Neural AI</div>
+        <h1 class="text-2xl font-bold">Conectar Servidor</h1>
+        <p class="text-sm text-zinc-400">Ingresa tu <code class="text-zinc-200">API_SECRET_KEY</code> de Render para iniciar tu terminal limpia.</p>
+        <input type="password" x-model="keyInput" placeholder="AppleTraderSecureKey2026_OCI"
+               class="w-full bg-zinc-900 border border-zinc-700 rounded-2xl px-4 py-3 text-sm focus:outline-none focus:border-emerald-400" />
+        <button @click="saveApiKey()" class="w-full bg-emerald-500 hover:bg-emerald-400 text-black font-semibold py-3 rounded-2xl transition">
+          Entrar a Apple Trader
         </button>
       </div>
+    </div>
+  </template>
 
-      <div id="activeCard" class="hidden space-y-4">
-        <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 space-y-2">
-          <div class="flex justify-between items-center">
-            <div class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Meta Diaria & Blindaje</div>
-            <span id="bogotaClock" class="text-[11px] text-blue-400"></span>
-          </div>
-          <div class="text-2xl font-bold">$<span id="pnlToday">0.00</span> <span class="text-sm text-zinc-400">/ $7.00 USD (Día Bueno $14)</span></div>
-          <div id="windowBanner" class="text-[11px] text-emerald-400"></div>
-          <div id="activeAccInfo" class="text-xs text-zinc-400"></div>
-
-          <div class="pt-2 flex gap-2">
-            <button onclick="triggerKillSwitch()" class="flex-1 py-2 rounded-xl bg-red-950/80 border border-red-800 text-red-300 text-xs font-semibold">
-              🛑 Kill Switch (Bloquear Todo)
+  <!-- Bloqueo PIN / Face ID -->
+  <template x-if="apiKey && lockedScreen">
+    <div class="min-h-screen flex items-center justify-center p-6">
+      <div class="glass rounded-3xl p-6 w-full max-w-sm space-y-5 text-center">
+        <div class="text-3xl">🔒</div>
+        <h2 class="text-xl font-bold">Apple Trader Bloqueado</h2>
+        <p class="text-xs text-zinc-400" x-text="lockMsg || 'Verifica con Face ID / Touch ID o ingresa tu PIN.'"></p>
+        <template x-if="webauthnId">
+          <button @click="unlockWithBiometrics()" class="w-full bg-white text-black font-semibold py-3 rounded-2xl text-sm">
+            Desbloquear con Face ID / Huella
+          </button>
+        </template>
+        <template x-if="pinHash">
+          <div class="space-y-3">
+            <input type="password" maxlength="6" inputmode="numeric" x-model="pinAttempt" placeholder="PIN (4-6 digitos)"
+                   class="w-full text-center tracking-widest bg-zinc-900 border border-zinc-700 rounded-2xl px-4 py-3 text-lg" />
+            <button @click="unlockWithPin()" class="w-full bg-emerald-500 text-black font-semibold py-3 rounded-2xl text-sm">
+              Desbloquear con PIN
             </button>
-            <button id="resetKillBtn" onclick="resetKillSwitch()" class="hidden px-3 py-2 rounded-xl bg-zinc-800 text-xs font-semibold">
-              Reactivar
+          </div>
+        </template>
+        <button @click="recoverMode = !recoverMode" class="text-xs text-zinc-400 underline">
+          ¿Olvidaste tu PIN o fallo Face ID? Recuperar acceso
+        </button>
+        <template x-if="recoverMode">
+          <div class="space-y-2 pt-2 border-t border-zinc-800 text-left">
+            <label class="text-xs text-zinc-400">Codigo de recuperacion (AT-2026-...) o API_SECRET_KEY:</label>
+            <input type="password" x-model="recoveryInput" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs" />
+            <button @click="recoverAccess()" class="w-full bg-amber-500 text-black font-semibold py-2 rounded-xl text-xs">
+              Restablecer Bloqueo
             </button>
           </div>
-        </div>
-
-        <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4">
-          <div class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold mb-2">Operaciones de los 5 Agentes</div>
-          <div id="tradesBox" class="text-xs text-zinc-400">Sin operaciones registradas todavía.</div>
-        </div>
+        </template>
       </div>
+    </div>
+  </template>
 
-      <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 space-y-2">
-        <div class="flex justify-between items-center">
-          <div class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Los 5 Agentes Autónomos</div>
-          <span id="geminiStatusPill" class="text-[10px] px-2 py-0.5 rounded-full bg-blue-950 text-blue-300 border border-blue-800">Gemini AI</span>
-        </div>
-        <div id="agentsListBox" class="space-y-2 text-xs"></div>
-      </div>
-    </section>
-
-    <!-- 2. PESTAÑA BRÓKERS (CON AVISO DE ARQUITECTURA + ASISTENTE GEMINI AI) -->
-    <section id="tab-brokers" class="hidden space-y-4">
-      <div class="bg-blue-950/40 border border-blue-800/70 rounded-2xl p-4 space-y-2">
-        <div class="flex items-center gap-2 text-xs font-bold text-blue-300">
-          <span>🔐</span>
-          <span>Cómo conectar tus cuentas (Sin variables en Render)</span>
-        </div>
-        <p id="serverNoticeText" class="text-xs text-zinc-200 leading-relaxed">
-          Tus cuentas de brokers NO van en las variables de entorno de Render. Las variables de entorno en Render son únicamente para la infraestructura del servidor (MONGO_URI, API_SECRET_KEY, GEMINI_API_KEY, TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID). Las credenciales que sacas en Alpaca, OANDA, Coinbase o Kraken son para agregar tus cuentas directamente desde tu celular dentro de la pestaña Cuentas de la app, donde el servidor las cifra con Fernet AES-256 y las guarda en MongoDB Atlas para operar varias cuentas en paralelo.
-        </p>
-        <div class="flex flex-wrap gap-1.5 pt-1">
-          <span class="text-[10px] px-2 py-0.5 rounded-md bg-black/70 border border-zinc-800 text-zinc-300">MONGO_URI</span>
-          <span class="text-[10px] px-2 py-0.5 rounded-md bg-black/70 border border-zinc-800 text-zinc-300">API_SECRET_KEY</span>
-          <span class="text-[10px] px-2 py-0.5 rounded-md bg-black/70 border border-zinc-800 text-zinc-300">GEMINI_API_KEY</span>
-          <span class="text-[10px] px-2 py-0.5 rounded-md bg-black/70 border border-zinc-800 text-zinc-300">TELEGRAM_BOT_TOKEN</span>
-          <span class="text-[10px] px-2 py-0.5 rounded-md bg-black/70 border border-zinc-800 text-zinc-300">TELEGRAM_CHAT_ID</span>
-        </div>
-      </div>
-
-      <!-- ASISTENTE GEMINI AI DENTRO DEL PANEL DE BRÓKERS -->
-      <div class="bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 space-y-3">
+  <!-- Terminal Principal -->
+  <template x-if="apiKey && !lockedScreen">
+    <div class="max-w-xl mx-auto p-4 space-y-4">
+      <header class="flex items-center justify-between pt-2">
         <div>
-          <div class="text-xs font-bold text-white">✨ Asistente Gemini AI · Guía de Brókers y Activos</div>
-          <div class="text-[11px] text-zinc-400">Pregúntale cómo sacar tus llaves API o qué activo operar</div>
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400">Microfractalidad 1H/5m · Break-Even/Trailing</div>
+          <h1 class="text-xl font-bold tracking-tight">Apple Trader</h1>
         </div>
-        <div class="flex flex-wrap gap-1.5">
-          <button onclick="askGeminiQuick('¿Cómo saco mi API Key y Secret en Alpaca desde el celular?', 'alpaca')" class="text-[11px] px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-200">API Alpaca</button>
-          <button onclick="askGeminiQuick('¿Cómo saco mi Token y Account ID en OANDA?', 'oanda')" class="text-[11px] px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-200">API OANDA</button>
-          <button onclick="askGeminiQuick('¿Qué activo me recomiendas operar según la ventana horaria actual de Bogotá?', '')" class="text-[11px] px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-200">¿Qué operar ahora?</button>
+        <div class="flex items-center gap-2">
+          <button @click="refreshAll()" class="glass px-3 py-1.5 rounded-full text-xs text-zinc-300">↻ Sync</button>
+          <template x-if="pinHash || webauthnId">
+            <button @click="lockedScreen = true" class="glass px-3 py-1.5 rounded-full text-xs">🔒</button>
+          </template>
         </div>
-        <div class="flex gap-2">
-          <input id="geminiQuestionInput" type="text" placeholder="Escribe tu duda para Gemini..." class="flex-1 bg-black border border-zinc-800 rounded-xl px-3 py-2 text-xs" />
-          <button onclick="askGeminiManual()" class="px-4 py-2 rounded-xl bg-blue-600 text-xs font-semibold">Preguntar</button>
-        </div>
-        <div id="geminiAnswerBox" class="hidden bg-black/70 border border-blue-900/50 rounded-xl p-3 text-xs text-zinc-200 leading-relaxed"></div>
-      </div>
+      </header>
 
-      <div id="brokersCatalogBox" class="space-y-4"></div>
-    </section>
+      <!-- Tarjeta Principal + Anillo de Ahorro Acumulado -->
+      <section class="glass rounded-3xl p-5 space-y-3">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs text-zinc-400">Balance Diario Neto</span>
+              <span class="text-[10px] px-2 py-0.5 rounded-full font-semibold"
+                    :class="pnl.locked ? 'bg-red-500/20 text-red-300' : 'bg-emerald-500/20 text-emerald-300'"
+                    x-text="pnl.locked ? 'BLOQUEADO' : 'AUTONOMO ON'"></span>
+            </div>
+            <div class="text-3xl font-bold mt-1" :class="pnl.net_pnl_usd >= 0 ? 'text-emerald-400' : 'text-red-400'"
+                 x-text="(pnl.net_pnl_usd >= 0 ? '+$' : '-$') + Math.abs(pnl.net_pnl_usd || 0).toFixed(2) + ' USD'"></div>
+            <div class="text-[11px] text-zinc-400 mt-0.5"
+                 x-text="'Ahorro ' + (pnl.saving_goal_name || 'Meta') + ': $' + Number(pnl.cumulative_pnl_usd || 0).toFixed(2) + ' / $' + Number(pnl.saving_goal_usd || 1200).toFixed(0)"></div>
+          </div>
 
-    <!-- 3. PESTAÑA CUENTAS -->
-    <section id="tab-accounts" class="hidden space-y-4">
-      <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 space-y-3">
-        <div class="text-xs uppercase tracking-wider text-zinc-400 font-semibold">Agregar Cuenta de Broker (Cifrado Fernet AES-256)</div>
-        <input id="labelInput" type="text" placeholder="Nombre de cuenta (ej. Alpaca Paper 1)" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
-        <select id="brokerSelect" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm"></select>
-        <div class="grid grid-cols-2 gap-2">
-          <select id="envSelect" class="bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm">
-            <option value="PAPER">Demo / Paper</option>
-            <option value="LIVE">Real (LIVE)</option>
-          </select>
-          <input id="riskUsdInput" type="number" value="10" min="1" step="1" placeholder="Monto USD" class="bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
-        </div>
-        <input id="apiKeyInput" type="text" placeholder="API Key o Personal Access Token" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
-        <input id="apiSecretInput" type="text" placeholder="API Secret (si el broker lo pide)" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
-        <input id="accountIdInput" type="text" placeholder="Account ID (si el broker lo pide, ej. OANDA)" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
-        <div class="flex gap-2">
-          <button onclick="verifyBrokerAccount()" class="flex-1 py-3 rounded-xl bg-zinc-800 font-semibold text-xs">Probar Conexión</button>
-          <button onclick="addBrokerAccount()" class="flex-1 py-3 rounded-xl bg-blue-600 font-semibold text-xs">Cifrar y Guardar</button>
-        </div>
-        <div id="verifyResultBox" class="text-xs text-zinc-300"></div>
-        <div id="savedAccountsBox" class="pt-2 space-y-2"></div>
-      </div>
-
-      <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 space-y-3">
-        <div class="text-xs uppercase tracking-wider text-zinc-400 font-semibold">Ejecutar Orden con Consenso de los 5 Agentes</div>
-        <select id="accountTargetSelect" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm"></select>
-        <select id="assetSelect" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm"></select>
-        <div class="grid grid-cols-2 gap-2">
-          <select id="sideSelect" class="bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm">
-            <option value="BUY">BUY (Compra)</option>
-            <option value="SELL">SELL (Venta)</option>
-          </select>
-          <input id="amountUsdInput" type="number" value="10" min="1" step="1" class="bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
-        </div>
-        <button onclick="runTrade()" class="w-full py-3 rounded-xl bg-emerald-600 font-semibold text-sm">Enviar Orden al Broker</button>
-        <div id="tradeResultBox" class="text-xs text-zinc-300"></div>
-      </div>
-    </section>
-
-    <!-- 4. PESTAÑA CONFIGURACIONES -->
-    <section id="tab-config" class="hidden space-y-4">
-      <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 space-y-3">
-        <div class="text-xs uppercase tracking-wider text-zinc-400 font-semibold">Conexión con el Servidor (X-API-Key)</div>
-        <input id="serverKey" type="password" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
-        <button onclick="saveServerKey()" class="w-full py-2.5 rounded-xl bg-zinc-800 text-xs font-semibold">Guardar Clave del Servidor</button>
-      </div>
-
-      <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 space-y-3">
-        <div class="text-xs uppercase tracking-wider text-zinc-400 font-semibold">Seguridad Biométrica & PIN (Activación Voluntaria)</div>
-        <p class="text-xs text-zinc-400 leading-relaxed">
-          Al abrir la app por primera vez entra sin bloqueos. Activa aquí tu PIN y Face ID cuando quieras proteger tu sesión.
-        </p>
-
-        <div class="space-y-2 pt-1">
-          <input id="newPinInput" type="password" inputmode="numeric" maxlength="6" placeholder="Nuevo PIN (4 a 6 dígitos)" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
-          <input id="confirmPinInput" type="password" inputmode="numeric" maxlength="6" placeholder="Confirmar PIN" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
-          <button onclick="enablePinSecurity()" class="w-full py-2.5 rounded-xl bg-blue-600 text-xs font-semibold">Activar Bloqueo con PIN</button>
+          <!-- Anillo SVG de Progreso Acumulado -->
+          <div class="relative w-16 h-16 flex items-center justify-center shrink-0">
+            <svg class="w-16 h-16 -rotate-90" viewBox="0 0 64 64">
+              <circle cx="32" cy="32" r="26" stroke="rgba(255,255,255,0.1)" stroke-width="6" fill="none" />
+              <circle cx="32" cy="32" r="26" stroke="#10b981" stroke-width="6" fill="none" stroke-linecap="round"
+                      :stroke-dasharray="163.36"
+                      :stroke-dashoffset="163.36 - (163.36 * Math.min(100, pnl.goal_progress_pct || 0) / 100)" />
+            </svg>
+            <span class="absolute text-[11px] font-bold text-emerald-300" x-text="(pnl.goal_progress_pct || 0) + '%'"></span>
+          </div>
         </div>
 
-        <div id="recoveryCodeBanner" class="hidden bg-black/70 border border-amber-800/70 rounded-xl p-3 text-xs space-y-1">
-          <div class="font-bold text-amber-400">Tu Código de Recuperación Único:</div>
-          <div id="recoveryCodeText" class="font-mono text-white select-all"></div>
-          <div class="text-[11px] text-zinc-400">Guárdalo en tus notas por si olvidas tu PIN o cambia tu rostro.</div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div class="bg-zinc-900/90 rounded-2xl p-3">
+            <div class="text-zinc-400">Ensamble Triple IA</div>
+            <div class="font-semibold text-sky-400 mt-0.5" x-text="ml.mode === 'active_triple_mlp_rf_gb' ? 'MLP + RF + GB ON' : 'Modo Observacion'"></div>
+            <div class="text-[11px] text-zinc-500"
+                 x-text="(ml.samples || 0) + ' muestras (' + (ml.backtest_samples || 0) + ' hist)' + (ml.train_accuracy ? ' · ' + ml.train_accuracy + '%' : '')"></div>
+          </div>
+          <div class="bg-zinc-900/90 rounded-2xl p-3">
+            <div class="text-zinc-400">Escudo Macro / Ventana</div>
+            <div class="font-semibold mt-0.5"
+                 :class="pnl.macro_shield?.blocked ? 'text-amber-400' : 'text-zinc-200'"
+                 x-text="pnl.macro_shield?.blocked ? 'Noticia USD Activa' : 'Mercado Despejado'"></div>
+            <div class="text-[11px] text-zinc-500" x-text="pnl.window_status?.window || 'Sincronizando...'"></div>
+          </div>
         </div>
 
-        <div class="pt-2 border-t border-zinc-800 flex gap-2">
-          <button onclick="registerFaceId()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 text-xs font-semibold">Registrar Face ID / Huella</button>
-          <button onclick="disableAllLocks()" class="px-3 py-2.5 rounded-xl bg-zinc-800 text-xs font-semibold text-red-300">Desactivar</button>
+        <div class="pt-1 flex gap-2">
+          <button @click="runBacktestTrain()" :disabled="backtestLoading"
+                  class="flex-1 bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/40 rounded-2xl py-2.5 px-3 text-xs font-semibold transition">
+            <span x-text="backtestLoading ? '⏳ Entrenando...' : '🧠 Pre-Entrenar Velas Pasadas'"></span>
+          </button>
+          <button @click="runManualCycle()" :disabled="cycleLoading"
+                  class="bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 rounded-2xl py-2.5 px-3 text-xs font-semibold transition">
+            <span x-text="cycleLoading ? '...' : '⚡ Ciclo'"></span>
+          </button>
         </div>
-        <div id="securityStatusMsg" class="text-xs text-zinc-400"></div>
-      </div>
-    </section>
-  </div>
+      </section>
 
-  <!-- BARRA DE NAVEGACIÓN INFERIOR -->
-  <nav class="fixed bottom-0 inset-x-0 bg-zinc-950/95 border-t border-zinc-800 flex justify-around py-3">
-    <button onclick="switchTab('home')" id="nav-home" class="text-xs font-semibold text-blue-500">Inicio</button>
-    <button onclick="switchTab('brokers')" id="nav-brokers" class="text-xs font-semibold text-zinc-400">Brókers</button>
-    <button onclick="switchTab('accounts')" id="nav-accounts" class="text-xs font-semibold text-zinc-400">Cuentas</button>
-    <button onclick="switchTab('config')" id="nav-config" class="text-xs font-semibold text-zinc-400">⚙️ Config</button>
-  </nav>
+      <!-- Pestana Panel: Grafico Apple Stocks + Operaciones -->
+      <template x-if="tab === 'home'">
+        <section class="space-y-3">
+          <!-- Grafico Interactivo Estilo Apple Stocks -->
+          <div class="glass rounded-3xl p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <select x-model="selectedChartSymbol" @change="loadChart()"
+                        class="bg-zinc-900 border border-zinc-700 rounded-xl px-2.5 py-1 text-xs font-bold">
+                  <template x-for="sym in availableSymbols()" :key="sym">
+                    <option :value="sym" x-text="sym"></option>
+                  </template>
+                </select>
+                <span class="text-[11px] px-2 py-0.5 rounded-full"
+                      :class="chartData.smc?.macro_bias === 'BULLISH' ? 'bg-emerald-500/20 text-emerald-300' : (chartData.smc?.macro_bias === 'BEARISH' ? 'bg-rose-500/20 text-rose-300' : 'bg-zinc-800 text-zinc-400')"
+                      x-text="'1H: ' + (chartData.smc?.macro_bias || 'NEUTRAL')"></span>
+              </div>
+              <div class="text-right">
+                <div class="text-sm font-bold" x-text="chartData.smc?.price ? '$' + chartData.smc.price : '—'"></div>
+                <div class="text-[10px] text-zinc-400" x-text="'RSI ' + (chartData.smc?.rsi || '-') + ' · ' + (chartData.smc?.pattern || 'RANGO')"></div>
+              </div>
+            </div>
+
+            <!-- SVG Sparkline / Precio + Lineas TP / Entry / SL -->
+            <div class="bg-zinc-950/90 rounded-2xl p-2 border border-zinc-800/80">
+              <svg viewBox="0 0 320 110" class="w-full h-28 overflow-visible">
+                <defs>
+                  <linearGradient id="stockGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#10b981" stop-opacity="0.35" />
+                    <stop offset="100%" stop-color="#10b981" stop-opacity="0.0" />
+                  </linearGradient>
+                </defs>
+                <polygon x-show="chartAreaPoints" :points="chartAreaPoints" fill="url(#stockGrad)" />
+                <polyline x-show="chartLinePoints" :points="chartLinePoints" fill="none" stroke="#10b981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                <template x-if="chartLevels.tpY !== null">
+                  <g>
+                    <line x1="0" :y1="chartLevels.tpY" x2="320" :y2="chartLevels.tpY" stroke="#34d399" stroke-dasharray="3,3" stroke-width="1" />
+                    <text x="4" :y="Math.max(10, chartLevels.tpY - 3)" fill="#34d399" font-size="8">TP</text>
+                  </g>
+                </template>
+                <template x-if="chartLevels.entryY !== null">
+                  <g>
+                    <line x1="0" :y1="chartLevels.entryY" x2="320" :y2="chartLevels.entryY" stroke="#38bdf8" stroke-dasharray="2,2" stroke-width="1" />
+                    <text x="4" :y="Math.max(10, chartLevels.entryY - 3)" fill="#38bdf8" font-size="8">ENTRY</text>
+                  </g>
+                </template>
+                <template x-if="chartLevels.slY !== null">
+                  <g>
+                    <line x1="0" :y1="chartLevels.slY" x2="320" :y2="chartLevels.slY" stroke="#fb7185" stroke-dasharray="3,3" stroke-width="1" />
+                    <text x="4" :y="Math.min(106, chartLevels.slY + 9)" fill="#fb7185" font-size="8">SL/BE</text>
+                  </g>
+                </template>
+              </svg>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-zinc-300">Operaciones Multi-Activo (BE / Trailing Auto)</h2>
+            <button @click="retrainMl()" class="text-xs text-sky-400 underline">Reentrenar</button>
+          </div>
+
+          <template x-if="trades.length === 0">
+            <div class="glass rounded-3xl p-5 text-center text-xs text-zinc-400 space-y-1.5">
+              <p>Terminal limpia sin operaciones ficticias.</p>
+              <p>Pulsa <b>Pre-Entrenar Velas Pasadas</b> y conecta tu cuenta en <b>Cuentas</b>.</p>
+            </div>
+          </template>
+
+          <template x-for="t in trades" :key="t._id">
+            <div class="glass rounded-2xl p-4 space-y-2">
+              <div class="flex items-center justify-between">
+                <div>
+                  <span class="font-bold text-sm" x-text="t.symbol"></span>
+                  <span class="ml-2 text-xs px-2 py-0.5 rounded-full"
+                        :class="t.side === 'BUY' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'"
+                        x-text="t.side"></span>
+                  <span class="ml-1 text-[11px] text-zinc-400" x-text="t.pattern || 'SMC'"></span>
+                  <span x-show="t.be_active" class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300">BE/TRAIL</span>
+                </div>
+                <div class="text-xs font-semibold"
+                     :class="t.result === 'WIN' ? 'text-emerald-400' : (t.result === 'LOSS' ? 'text-rose-400' : 'text-amber-300')"
+                     x-text="t.result === 'OPEN' ? 'ABIERTA (AUTO)' : (t.result + ' (' + (t.pnl_usd >= 0 ? '+' : '') + Number(t.pnl_usd).toFixed(2) + ')')"></div>
+              </div>
+              <div class="text-[11px] text-zinc-400 flex flex-wrap gap-3">
+                <span x-text="t.broker_name + ' (' + (t.environment || 'PAPER') + ')'"></span>
+                <span x-text="'IA: ' + (t.ml_probability ?? '-') + '%'"></span>
+                <span x-show="t.tp_price" x-text="'TP: ' + t.tp_price + ' / SL: ' + t.sl_price"></span>
+                <span x-text="'1H: ' + (t.macro_bias || '-')"></span>
+              </div>
+            </div>
+          </template>
+        </section>
+      </template>
+
+      <!-- Pestana Cuentas -->
+      <template x-if="tab === 'accounts'">
+        <section class="space-y-4">
+          <div class="glass rounded-3xl p-4 space-y-3">
+            <h2 class="text-sm font-semibold">Agregar Cuenta de Broker (Cifrado Fernet AES-256)</h2>
+            <select x-model="newAcc.broker_id" class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-xs">
+              <template x-for="b in brokers" :key="b.id">
+                <option :value="b.id" x-text="b.name + ' (' + b.asset_classes.join(', ') + ')'"></option>
+              </template>
+            </select>
+            <div class="grid grid-cols-2 gap-2">
+              <select x-model="newAcc.environment" class="bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-xs">
+                <option value="PAPER">Demo (PAPER)</option>
+                <option value="LIVE">Real (LIVE)</option>
+              </select>
+              <input type="number" step="0.5" x-model="newAcc.bullet_usd" placeholder="Monto base USD (ej. 5)"
+                     class="bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-xs" />
+            </div>
+            <input type="text" x-model="newAcc.api_key" placeholder="API Key / Token del Broker"
+                   class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-xs" />
+            <input type="password" x-model="newAcc.api_secret" placeholder="API Secret (si aplica)"
+                   class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-xs" />
+            <input type="text" x-model="newAcc.account_id" placeholder="Account ID (requerido en OANDA)"
+                   class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-xs" />
+            <input type="text" x-model="newAcc.symbols_csv" placeholder="Activos separados por coma (ej. BTC/USD, ETH/USD, AAPL)"
+                   class="w-full bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2.5 text-xs" />
+            <button @click="addAccount()" class="w-full bg-emerald-500 text-black font-semibold py-2.5 rounded-xl text-xs">
+              Cifrar y Guardar Cuenta
+            </button>
+          </div>
+
+          <template x-for="acc in accounts" :key="acc._id">
+            <div class="glass rounded-2xl p-4 space-y-2">
+              <div class="flex items-center justify-between">
+                <div>
+                  <span class="font-bold text-sm" x-text="acc.broker_name"></span>
+                  <span class="ml-2 text-[11px] px-2 py-0.5 rounded-full bg-zinc-800" x-text="acc.environment"></span>
+                </div>
+                <button @click="toggleAccount(acc._id)" class="text-xs px-3 py-1 rounded-full font-semibold"
+                        :class="acc.enabled ? 'bg-emerald-500/20 text-emerald-300' : 'bg-zinc-800 text-zinc-400'"
+                        x-text="acc.enabled ? 'ON' : 'OFF'"></button>
+              </div>
+              <div class="text-[11px] text-zinc-400" x-text="'Key: ' + acc.api_key_masked + ' · Activos: ' + (acc.symbols || []).join(', ')"></div>
+              <div class="flex gap-2 pt-1">
+                <button @click="testAccount(acc._id)" class="flex-1 bg-zinc-800 hover:bg-zinc-700 rounded-xl py-1.5 text-xs">Probar Conexion</button>
+                <button @click="deleteAccount(acc._id)" class="px-3 bg-rose-500/20 text-rose-300 rounded-xl py-1.5 text-xs">Eliminar</button>
+              </div>
+            </div>
+          </template>
+        </section>
+      </template>
+
+      <!-- Pestana Brokers + Guia Gemini -->
+      <template x-if="tab === 'brokers'">
+        <section class="space-y-4">
+          <div class="glass rounded-3xl p-4 border border-sky-500/30 space-y-2">
+            <div class="text-xs font-semibold text-sky-400">Arquitectura de Seguridad y Control Remoto</div>
+            <p class="text-xs text-zinc-300">
+              Tus cuentas de brokers se cifran con <b>Fernet AES-256</b> en MongoDB Atlas desde la pestana <b>Cuentas</b>. Ademas, puedes controlar el bot desde Telegram con <code>/estado</code>, <code>/backtest</code>, <code>/noticias</code>, <code>/pausar</code> y <code>/reanudar</code>.
+            </p>
+            <button @click="setupTelegramWebhook()" class="bg-sky-500/20 text-sky-300 border border-sky-500/40 px-3 py-1.5 rounded-xl text-[11px] font-semibold">
+              Vincular Comandos de Telegram
+            </button>
+          </div>
+
+          <div class="glass rounded-3xl p-4 space-y-3">
+            <div class="text-xs font-semibold text-emerald-400">✨ Asistente Gemini AI de Brokers</div>
+            <div class="flex flex-wrap gap-2">
+              <button @click="askGemini('Como obtengo las API keys Paper y Live en Alpaca?')" class="bg-zinc-800 px-3 py-1.5 rounded-full text-[11px]">API Alpaca</button>
+              <button @click="askGemini('Como configuro Token y Account ID v20 en OANDA?')" class="bg-zinc-800 px-3 py-1.5 rounded-full text-[11px]">API OANDA</button>
+              <button @click="askGemini('Que activos conviene operar hoy segun ventana horaria de Bogota?')" class="bg-zinc-800 px-3 py-1.5 rounded-full text-[11px]">¿Que operar ahora?</button>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" x-model="geminiQ" placeholder="Pregunta sobre brokers o activos..."
+                     class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs" />
+              <button @click="askGemini(geminiQ)" class="bg-emerald-500 text-black font-semibold px-4 rounded-xl text-xs">Enviar</button>
+            </div>
+            <template x-if="geminiAnswer">
+              <div class="bg-zinc-900/90 rounded-2xl p-3 text-xs text-zinc-200 whitespace-pre-line" x-text="geminiAnswer"></div>
+            </template>
+          </div>
+        </section>
+      </template>
+
+      <!-- Pestana Configuracion -->
+      <template x-if="tab === 'config'">
+        <section class="space-y-4">
+          <div class="glass rounded-3xl p-4 space-y-3">
+            <h2 class="text-sm font-semibold">Seguridad Biometrica y PIN (Opcional)</h2>
+            <p class="text-xs text-zinc-400">Activa PIN o Face ID / Touch ID cuando quieras. Se generara tu codigo de recuperacion.</p>
+            <div class="flex gap-2">
+              <input type="password" maxlength="6" inputmode="numeric" x-model="newPin" placeholder="Nuevo PIN (4-6 digitos)"
+                     class="flex-1 bg-zinc-900 border border-zinc-700 rounded-xl px-3 py-2 text-xs" />
+              <button @click="enablePin()" class="bg-emerald-500 text-black font-semibold px-4 rounded-xl text-xs">Activar PIN</button>
+            </div>
+            <button @click="registerBiometrics()" class="w-full bg-white text-black font-semibold py-2.5 rounded-xl text-xs">
+              Registrar Face ID / Touch ID (WebAuthn)
+            </button>
+            <template x-if="recoveryCode">
+              <div class="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-3 text-xs text-amber-200">
+                Codigo de Recuperacion: <b x-text="recoveryCode"></b>
+              </div>
+            </template>
+          </div>
+
+          <div class="glass rounded-3xl p-4 space-y-3">
+            <h2 class="text-sm font-semibold text-rose-400">Control de Emergencia</h2>
+            <button @click="toggleKillSwitch()" class="w-full bg-rose-600 hover:bg-rose-500 text-white font-semibold py-3 rounded-2xl text-xs">
+              <span x-text="pnl.kill_switch ? 'Desactivar Kill Switch' : 'Activar Kill Switch (Detener Todo)'"></span>
+            </button>
+            <button @click="logoutKey()" class="w-full bg-zinc-800 text-zinc-300 py-2.5 rounded-2xl text-xs">
+              Cerrar Sesion de API Key
+            </button>
+          </div>
+        </section>
+      </template>
+
+      <nav class="fixed bottom-0 inset-x-0 glass border-t border-zinc-800">
+        <div class="max-w-xl mx-auto grid grid-cols-4 text-center py-2.5 text-xs">
+          <button @click="tab = 'home'" :class="tab === 'home' ? 'text-emerald-400 font-semibold' : 'text-zinc-400'">Panel</button>
+          <button @click="tab = 'accounts'" :class="tab === 'accounts' ? 'text-emerald-400 font-semibold' : 'text-zinc-400'">Cuentas</button>
+          <button @click="tab = 'brokers'" :class="tab === 'brokers' ? 'text-emerald-400 font-semibold' : 'text-zinc-400'">Brokers</button>
+          <button @click="tab = 'config'" :class="tab === 'config' ? 'text-emerald-400 font-semibold' : 'text-zinc-400'">⚙️ Config</button>
+        </div>
+      </nav>
+    </div>
+  </template>
 
   <script>
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
-    }
+    function traderApp() {
+      return {
+        apiKey: localStorage.getItem('at_api_key') || '',
+        keyInput: '',
+        tab: 'home',
+        brokers: [],
+        accounts: [],
+        trades: [],
+        pnl: {},
+        ml: {},
+        selectedChartSymbol: 'BTC/USD',
+        chartData: {},
+        chartLinePoints: '',
+        chartAreaPoints: '',
+        chartLevels: { tpY: null, entryY: null, slY: null },
+        backtestLoading: false,
+        cycleLoading: false,
+        newAcc: { broker_id: 'alpaca', environment: 'PAPER', api_key: '', api_secret: '', account_id: '', bullet_usd: 5, symbols_csv: '' },
+        geminiQ: '',
+        geminiAnswer: '',
+        pinHash: localStorage.getItem('at_pin_hash') || '',
+        webauthnId: localStorage.getItem('at_webauthn_id') || '',
+        recoveryCode: localStorage.getItem('at_recovery_code') || '',
+        lockedScreen: false,
+        pinAttempt: '',
+        newPin: '',
+        lockMsg: '',
+        recoverMode: false,
+        recoveryInput: '',
 
-    let brokersData = [];
-    let accountsData = [];
-    const getApiKey = () => localStorage.getItem('at_py_key') || 'AppleTraderSecureKey2026_OCI';
-    document.getElementById('serverKey').value = getApiKey();
+        async init() {
+          if (this.pinHash || this.webauthnId) this.lockedScreen = true;
+          if (this.apiKey) await this.refreshAll();
+        },
 
-    async function sha256(text) {
-      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-    }
+        headers() {
+          return { 'Content-Type': 'application/json', 'X-API-Key': this.apiKey };
+        },
 
-    function updateSecurityUI() {
-      const hasPin = !!localStorage.getItem('at_pin_hash');
-      const hasFace = !!localStorage.getItem('at_faceid_enabled');
-      const recCode = localStorage.getItem('at_recovery_code');
-      const quickLockBtn = document.getElementById('quickLockBtn');
-      const msg = document.getElementById('securityStatusMsg');
+        availableSymbols() {
+          const set = new Set(['BTC/USD', 'ETH/USD', 'SOL/USD']);
+          this.accounts.forEach(a => (a.symbols || []).forEach(s => set.add(s)));
+          return Array.from(set);
+        },
 
-      if (hasPin || hasFace) quickLockBtn.classList.remove('hidden');
-      else quickLockBtn.classList.add('hidden');
+        async saveApiKey() {
+          if (!this.keyInput.trim()) return;
+          this.apiKey = this.keyInput.trim();
+          localStorage.setItem('at_api_key', this.apiKey);
+          await this.refreshAll();
+        },
 
-      if (recCode) {
-        document.getElementById('recoveryCodeBanner').classList.remove('hidden');
-        document.getElementById('recoveryCodeText').textContent = recCode;
-      }
-      msg.textContent = `Estado actual: PIN ${hasPin ? 'ACTIVO' : 'desactivado'} · Face ID ${hasFace ? 'ACTIVO' : 'desactivado'}.`;
-    }
+        logoutKey() {
+          localStorage.removeItem('at_api_key');
+          this.apiKey = '';
+        },
 
-    function checkLockOnBoot() {
-      const hasPin = !!localStorage.getItem('at_pin_hash');
-      const hasFace = !!localStorage.getItem('at_faceid_enabled');
-      if (!hasPin && !hasFace) return;
-      document.getElementById('lockScreen').classList.remove('hidden');
-      if (hasFace) document.getElementById('faceIdUnlockBtn').classList.remove('hidden');
-      if (hasPin) document.getElementById('pinUnlockBox').classList.remove('hidden');
-    }
+        async refreshAll() {
+          try {
+            const [bRes, aRes, tRes] = await Promise.all([
+              fetch('/api/v1/brokers'),
+              fetch('/api/v1/accounts', { headers: this.headers() }),
+              fetch('/api/v1/trades', { headers: this.headers() }),
+            ]);
+            if (bRes.ok) this.brokers = (await bRes.json()).brokers || [];
+            if (aRes.ok) {
+              this.accounts = (await aRes.json()).accounts || [];
+              const syms = this.availableSymbols();
+              if (syms.length && !syms.includes(this.selectedChartSymbol)) {
+                this.selectedChartSymbol = syms[0];
+              }
+            }
+            if (tRes.ok) {
+              const td = await tRes.json();
+              this.trades = td.trades || [];
+              this.pnl = td.pnl || {};
+              this.ml = td.ml || {};
+            }
+            await this.loadChart();
+          } catch (e) { console.error(e); }
+        },
 
-    function lockAppNow() {
-      checkLockOnBoot();
-    }
+        async loadChart() {
+          try {
+            const encoded = encodeURIComponent(this.selectedChartSymbol);
+            const res = await fetch(`/api/v1/chart/${encoded}?timeframe=5Min&limit=48`, { headers: this.headers() });
+            if (!res.ok) return;
+            const data = await res.json();
+            this.chartData = data;
+            const candles = data.candles || [];
+            if (candles.length < 2) return;
 
-    async function enablePinSecurity() {
-      const p1 = document.getElementById('newPinInput').value.trim();
-      const p2 = document.getElementById('confirmPinInput').value.trim();
-      if (p1.length < 4 || p1 !== p2) return alert('El PIN debe tener entre 4 y 6 dígitos y coincidir.');
-      localStorage.setItem('at_pin_hash', await sha256(p1));
-      if (!localStorage.getItem('at_recovery_code')) {
-        const rand = Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();
-        localStorage.setItem('at_recovery_code', 'AT-2026-' + rand);
-      }
-      document.getElementById('newPinInput').value = '';
-      document.getElementById('confirmPinInput').value = '';
-      updateSecurityUI();
-      alert('PIN activado correctamente.');
-    }
+            const closes = candles.map(c => Number(c.close));
+            const ref = data.open_trade || data.smc || {};
+            const extraVals = [ref.tp_price, ref.entry_price || ref.price, ref.sl_price].filter(v => Number(v) > 0).map(Number);
+            const allVals = closes.concat(extraVals);
+            const minV = Math.min(...allVals);
+            const maxV = Math.max(...allVals);
+            const span = (maxV - minV) || (maxV * 0.01) || 1;
+            const toY = (val) => 100 - (((Number(val) - minV) / span) * 84 + 8);
 
-    async function registerFaceId() {
-      if (!window.PublicKeyCredential) {
-        localStorage.setItem('at_faceid_enabled', '1');
-        updateSecurityUI();
-        return alert('Face ID vinculado en modo compatibilidad.');
-      }
-      try {
-        const challenge = new Uint8Array(32);
-        crypto.getRandomValues(challenge);
-        await navigator.credentials.create({
-          publicKey: {
-            challenge,
-            rp: { name: 'Apple Trader' },
-            user: { id: new Uint8Array(16), name: 'trader@appletrader', displayName: 'Apple Trader User' },
-            pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-            authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
-            timeout: 30000,
-          },
-        });
-        localStorage.setItem('at_faceid_enabled', '1');
-        updateSecurityUI();
-        alert('Face ID / Touch ID registrado.');
-      } catch (e) {
-        alert('No se completó el registro biométrico: ' + e.message);
-      }
-    }
+            const pts = closes.map((v, idx) => {
+              const x = (idx / (closes.length - 1)) * 320;
+              return `${x.toFixed(1)},${toY(v).toFixed(1)}`;
+            });
+            this.chartLinePoints = pts.join(' ');
+            this.chartAreaPoints = `0,110 ${this.chartLinePoints} 320,110`;
 
-    async function unlockWithBiometrics() {
-      try {
-        const challenge = new Uint8Array(32);
-        crypto.getRandomValues(challenge);
-        await navigator.credentials.get({ publicKey: { challenge, userVerification: 'required', timeout: 30000 } });
-        document.getElementById('lockScreen').classList.add('hidden');
-      } catch (e) {
-        alert('Biometría no verificada. Usa tu PIN o Modo Recuperación.');
-      }
-    }
+            this.chartLevels = {
+              tpY: Number(ref.tp_price) > 0 ? toY(ref.tp_price) : null,
+              entryY: Number(ref.entry_price || ref.price) > 0 ? toY(ref.entry_price || ref.price) : null,
+              slY: Number(ref.sl_price) > 0 ? toY(ref.sl_price) : null,
+            };
+          } catch (e) { console.error(e); }
+        },
 
-    async function unlockWithPin() {
-      const attempt = document.getElementById('pinAttemptInput').value.trim();
-      const savedHash = localStorage.getItem('at_pin_hash');
-      if ((await sha256(attempt)) === savedHash) {
-        document.getElementById('pinAttemptInput').value = '';
-        document.getElementById('lockScreen').classList.add('hidden');
-      } else {
-        alert('PIN incorrecto.');
-      }
-    }
+        async setupTelegramWebhook() {
+          const res = await fetch('/api/v1/telegram/setup-webhook', { method: 'POST', headers: this.headers() });
+          const d = await res.json();
+          alert(d.ok ? `Telegram vinculado: ${d.webhook_url}` : (d.detail || 'Verifica TELEGRAM_BOT_TOKEN y PUBLIC_BASE_URL en Render.'));
+        },
 
-    function toggleRecoveryBox() {
-      document.getElementById('recoveryBox').classList.toggle('hidden');
-    }
+        async runBacktestTrain() {
+          this.backtestLoading = true;
+          try {
+            const res = await fetch('/api/v1/ml/backtest-train', {
+              method: 'POST',
+              headers: this.headers(),
+              body: JSON.stringify({ candles_limit: 240, clear_previous_backtest: true }),
+            });
+            if (res.ok) {
+              const d = await res.json();
+              await this.refreshAll();
+              const bt = d.backtest || {};
+              const st = bt.ml_status || {};
+              alert(
+                `Pre-entrenamiento completado:\n` +
+                `• Activos: ${(bt.symbols_analyzed || []).join(', ')}\n` +
+                `• Muestras historicas: ${bt.generated_samples || 0}\n` +
+                `• Estado Cerebro: ${st.mode} (Precision: ${st.train_accuracy || '-'}%)`
+              );
+            }
+          } finally {
+            this.backtestLoading = false;
+          }
+        },
 
-    async function recoverAccess() {
-      const val = document.getElementById('recoveryInput').value.trim();
-      const savedRec = localStorage.getItem('at_recovery_code');
-      if (savedRec && val === savedRec) {
-        disableAllLocks();
-        document.getElementById('lockScreen').classList.add('hidden');
-        return alert('Acceso recuperado con tu Código de Recuperación.');
-      }
-      const res = await fetch('/api/v1/auth/recover', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ master_secret: val }),
-      });
-      if (res.ok) {
-        disableAllLocks();
-        document.getElementById('lockScreen').classList.add('hidden');
-        alert('Acceso recuperado con la Clave Maestra del servidor.');
-      } else {
-        alert('Código de recuperación o API_SECRET_KEY inválido.');
-      }
-    }
+        async runManualCycle() {
+          this.cycleLoading = true;
+          try {
+            const res = await fetch('/api/v1/cycle/run?ignore_window=true', {
+              method: 'POST',
+              headers: this.headers(),
+            });
+            if (res.ok) {
+              const d = await res.json();
+              await this.refreshAll();
+              const c = d.cycle || {};
+              alert(`Ciclo ejecutado: ${c.executed || 0} abiertas, ${c.auto_closed || 0} cerradas.`);
+            }
+          } finally {
+            this.cycleLoading = false;
+          }
+        },
 
-    function disableAllLocks() {
-      localStorage.removeItem('at_pin_hash');
-      localStorage.removeItem('at_faceid_enabled');
-      updateSecurityUI();
-    }
+        async addAccount() {
+          const symbols = this.newAcc.symbols_csv.split(',').map(s => s.trim()).filter(Boolean);
+          const res = await fetch('/api/v1/accounts', {
+            method: 'POST',
+            headers: this.headers(),
+            body: JSON.stringify({ ...this.newAcc, symbols }),
+          });
+          if (res.ok) {
+            this.newAcc.api_key = '';
+            this.newAcc.api_secret = '';
+            this.newAcc.account_id = '';
+            this.newAcc.symbols_csv = '';
+            await this.refreshAll();
+            alert('Cuenta cifrada y guardada correctamente.');
+          }
+        },
 
-    function saveServerKey() {
-      const val = document.getElementById('serverKey').value.trim();
-      if (val) localStorage.setItem('at_py_key', val);
-      syncAll();
-      alert('Clave del servidor guardada.');
-    }
+        async testAccount(id) {
+          const res = await fetch(`/api/v1/accounts/${id}/test`, { method: 'POST', headers: this.headers() });
+          const data = await res.json();
+          alert(data.detail || (data.ok ? 'Conexion exitosa' : 'Error de conexion'));
+        },
 
-    function switchTab(name) {
-      ['home', 'brokers', 'accounts', 'config'].forEach(t => {
-        document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
-        const btn = document.getElementById('nav-' + t);
-        btn.className = 'text-xs font-semibold ' + (t === name ? 'text-blue-500' : 'text-zinc-400');
-      });
-      if (name === 'brokers') loadBrokers();
-      if (name === 'accounts') loadBrokers().then(() => { populateSelects(); loadAccounts(); });
-      if (name === 'config') updateSecurityUI();
-    }
+        async toggleAccount(id) {
+          await fetch(`/api/v1/accounts/${id}/toggle`, { method: 'PATCH', headers: this.headers() });
+          await this.refreshAll();
+        },
 
-    async function loadBrokers() {
-      if (!brokersData.length) {
-        const res = await fetch('/api/v1/brokers');
-        const json = await res.json();
-        brokersData = json.brokers || [];
-        if (json.notice?.message) {
-          document.getElementById('serverNoticeText').textContent = json.notice.message;
-        }
-      }
-      const container = document.getElementById('brokersCatalogBox');
-      container.innerHTML = brokersData.map(b => `
-        <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 space-y-3">
-          <div>
-            <div class="text-base font-bold">${b.name}</div>
-            <div class="text-xs text-blue-400">${b.category}</div>
-          </div>
-          <p class="text-xs text-zinc-300 leading-relaxed">${b.description}</p>
-          <div class="bg-black/60 border border-zinc-800 rounded-xl p-2.5 text-[11px] text-zinc-300">
-            <span class="font-bold text-blue-300">Cómo sacar API Key:</span> ${b.api_steps}
-          </div>
-          <div class="space-y-2 border-t border-zinc-800 pt-2">
-            <div class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Activos que el bot opera aquí</div>
-            ${b.assets.map(a => `
-              <div class="bg-black/60 border border-zinc-800/80 rounded-xl p-2.5">
-                <div class="flex justify-between text-xs font-bold">
-                  <span>${a.symbol} <span class="text-zinc-400 font-normal">· ${a.type}</span></span>
-                  <span class="text-emerald-400">${a.action_rule}</span>
-                </div>
-                <div class="text-[11px] text-zinc-400 mt-1">${a.detail}</div>
-              </div>
-            `).join('')}
-          </div>
-          <div class="flex gap-2 pt-1">
-            <a href="${b.portal_url}" target="_blank" rel="noopener" class="flex-1 text-center py-2 rounded-xl bg-blue-600 text-xs font-semibold">Abrir Portal API</a>
-            <button onclick="askGeminiQuick('Dame guía rápida para conectar ${b.name} y qué activo operar allí.', '${b.id}')" class="flex-1 text-center py-2 rounded-xl bg-zinc-800 text-xs font-semibold">✨ Preguntar a Gemini</button>
-          </div>
-        </div>
-      `).join('');
-    }
+        async deleteAccount(id) {
+          await fetch(`/api/v1/accounts/${id}`, { method: 'DELETE', headers: this.headers() });
+          await this.refreshAll();
+        },
 
-    async function askGeminiQuick(question, brokerId) {
-      document.getElementById('geminiQuestionInput').value = question;
-      await queryGeminiAdvisor(question, brokerId);
-    }
+        async retrainMl() {
+          const res = await fetch('/api/v1/ml/retrain', { method: 'POST', headers: this.headers() });
+          if (res.ok) {
+            const d = await res.json();
+            await this.refreshAll();
+            alert(`Modelo actualizado: ${d.status.mode} (${d.status.samples} muestras).`);
+          }
+        },
 
-    async function askGeminiManual() {
-      const q = document.getElementById('geminiQuestionInput').value.trim();
-      if (!q) return;
-      await queryGeminiAdvisor(q, '');
-    }
+        async askGemini(q) {
+          if (!q) return;
+          this.geminiAnswer = 'Consultando Gemini AI...';
+          const res = await fetch('/api/v1/gemini/broker-guide', {
+            method: 'POST',
+            headers: this.headers(),
+            body: JSON.stringify({ question: q }),
+          });
+          if (res.ok) this.geminiAnswer = (await res.json()).answer;
+        },
 
-    async function queryGeminiAdvisor(question, brokerId) {
-      const box = document.getElementById('geminiAnswerBox');
-      box.classList.remove('hidden');
-      box.textContent = '✨ Consultando a Gemini AI...';
-      try {
-        const res = await fetch('/api/v1/gemini/broker-guide', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-API-Key': getApiKey() },
-          body: JSON.stringify({ question, broker_id: brokerId }),
-        });
-        const data = await res.json();
-        if (!res.ok) box.textContent = 'Error: ' + (data.detail || 'Verifica tu X-API-Key en Config.');
-        else box.textContent = data.answer;
-      } catch (e) {
-        box.textContent = 'Error de conexión: ' + e.message;
-      }
-    }
+        async toggleKillSwitch() {
+          const nextState = !this.pnl.kill_switch;
+          await fetch(`/api/v1/kill-switch?active=${nextState}`, { method: 'POST', headers: this.headers() });
+          await this.refreshAll();
+        },
 
-    function populateSelects() {
-      const bSel = document.getElementById('brokerSelect');
-      const aSel = document.getElementById('assetSelect');
-      if (!brokersData.length) return;
-      bSel.innerHTML = brokersData.map(b => `<option value="${b.id}">${b.name} — ${b.category}</option>`).join('');
-      const updateAssets = () => {
-        const chosen = brokersData.find(b => b.id === bSel.value) || brokersData[0];
-        aSel.innerHTML = chosen.assets.map(a => `<option value="${a.symbol}">${a.symbol} (${a.type})</option>`).join('');
-      };
-      bSel.onchange = updateAssets;
-      updateAssets();
-    }
+        async sha256(txt) {
+          const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(txt));
+          return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        },
 
-    async function verifyBrokerAccount() {
-      const broker_id = document.getElementById('brokerSelect').value;
-      const environment = document.getElementById('envSelect').value;
-      const api_key = document.getElementById('apiKeyInput').value.trim();
-      const api_secret = document.getElementById('apiSecretInput').value.trim();
-      const account_id = document.getElementById('accountIdInput').value.trim();
-      if (!api_key) return alert('Ingresa la API Key o Token primero.');
+        async enablePin() {
+          if (this.newPin.length < 4) return alert('Ingresa un PIN de 4 a 6 digitos.');
+          this.pinHash = await this.sha256(this.newPin);
+          localStorage.setItem('at_pin_hash', this.pinHash);
+          if (!this.recoveryCode) {
+            this.recoveryCode = 'AT-2026-' + Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();
+            localStorage.setItem('at_recovery_code', this.recoveryCode);
+          }
+          this.newPin = '';
+          alert('PIN activado. Guarda tu codigo de recuperacion.');
+        },
 
-      const out = document.getElementById('verifyResultBox');
-      out.textContent = 'Verificando credenciales contra el broker...';
-      const res = await fetch('/api/v1/accounts/verify', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-API-Key': getApiKey() },
-        body: JSON.stringify({ broker_id, environment, api_key, api_secret, account_id }),
-      });
-      const data = await res.json();
-      out.textContent = data.detail || 'Verificación completada.';
-    }
+        async unlockWithPin() {
+          const h = await this.sha256(this.pinAttempt);
+          if (h === this.pinHash) {
+            this.lockedScreen = false;
+            this.pinAttempt = '';
+            this.lockMsg = '';
+          } else {
+            this.lockMsg = 'PIN incorrecto.';
+          }
+        },
 
-    async function loadAccounts() {
-      try {
-        const res = await fetch('/api/v1/accounts', { headers: { 'X-API-Key': getApiKey() } });
-        if (!res.ok) return;
-        const data = await res.json();
-        accountsData = data.accounts || [];
-        renderAccounts();
-      } catch {}
-    }
+        async registerBiometrics() {
+          if (!window.PublicKeyCredential) return alert('Tu navegador no soporta WebAuthn.');
+          try {
+            const cred = await navigator.credentials.create({
+              publicKey: {
+                challenge: crypto.getRandomValues(new Uint8Array(32)),
+                rp: { name: 'Apple Trader AI' },
+                user: { id: crypto.getRandomValues(new Uint8Array(16)), name: 'owner@appletrader', displayName: 'Apple Trader Owner' },
+                pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
+                authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required' },
+                timeout: 60000,
+              }
+            });
+            if (cred) {
+              this.webauthnId = cred.id;
+              localStorage.setItem('at_webauthn_id', cred.id);
+              if (!this.recoveryCode) {
+                this.recoveryCode = 'AT-2026-' + Math.random().toString(36).substring(2, 6).toUpperCase() + '-' + Math.random().toString(36).substring(2, 6).toUpperCase();
+                localStorage.setItem('at_recovery_code', this.recoveryCode);
+              }
+              alert('Face ID / Touch ID registrado correctamente.');
+            }
+          } catch (e) { alert('No se pudo registrar biometria: ' + e.message); }
+        },
 
-    async function addBrokerAccount() {
-      const label = document.getElementById('labelInput').value.trim();
-      const broker_id = document.getElementById('brokerSelect').value;
-      const environment = document.getElementById('envSelect').value;
-      const risk_usd = Number(document.getElementById('riskUsdInput').value || 10);
-      const api_key = document.getElementById('apiKeyInput').value.trim();
-      const api_secret = document.getElementById('apiSecretInput').value.trim();
-      const account_id = document.getElementById('accountIdInput').value.trim();
-      if (!api_key) return alert('Ingresa la API Key o Token del broker.');
+        async unlockWithBiometrics() {
+          try {
+            await navigator.credentials.get({
+              publicKey: {
+                challenge: crypto.getRandomValues(new Uint8Array(32)),
+                userVerification: 'required',
+                timeout: 60000,
+              }
+            });
+            this.lockedScreen = false;
+          } catch (e) { this.lockMsg = 'Biometria cancelada o fallida. Usa tu PIN o Recuperacion.'; }
+        },
 
-      const res = await fetch('/api/v1/accounts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-API-Key': getApiKey() },
-        body: JSON.stringify({ label, broker_id, environment, risk_usd, api_key, api_secret, account_id, auto_enabled: true }),
-      });
-      if (!res.ok) return alert('Error al guardar cuenta. Verifica tu X-API-Key en ⚙️ Config.');
-
-      document.getElementById('labelInput').value = '';
-      document.getElementById('apiKeyInput').value = '';
-      document.getElementById('apiSecretInput').value = '';
-      document.getElementById('accountIdInput').value = '';
-      document.getElementById('verifyResultBox').textContent = '';
-
-      await syncAll();
-      switchTab('home');
-    }
-
-    function renderAccounts() {
-      const box = document.getElementById('savedAccountsBox');
-      const targetSel = document.getElementById('accountTargetSelect');
-      if (!accountsData.length) {
-        box.innerHTML = '<div class="text-xs text-zinc-500">Sin cuentas registradas en MongoDB / servidor.</div>';
-        targetSel.innerHTML = '<option value="">Primero agrega una cuenta</option>';
-        return;
-      }
-      box.innerHTML = accountsData.map(a => `
-        <div class="flex items-center justify-between bg-black/60 border border-zinc-800 rounded-xl px-3 py-2 text-xs">
-          <div>
-            <div class="font-bold text-white">${a.label} <span class="text-emerald-400">[AES-256]</span></div>
-            <div class="text-zinc-400">${a.broker_name} · ${a.environment} · $${a.risk_usd} USD</div>
-          </div>
-          <div class="flex items-center gap-2">
-            <button onclick="toggleAcc('${a._id}')" class="px-2 py-1 rounded-lg ${a.auto_enabled ? 'bg-emerald-950 text-emerald-400' : 'bg-zinc-800 text-zinc-400'} font-semibold">
-              ${a.auto_enabled ? 'ON' : 'OFF'}
-            </button>
-            <button onclick="removeAcc('${a._id}')" class="text-red-400 font-semibold">Quitar</button>
-          </div>
-        </div>
-      `).join('');
-      targetSel.innerHTML = accountsData.map(a => `<option value="${a._id}">${a.label} (${a.broker_name} ${a.environment})</option>`).join('');
-    }
-
-    async function toggleAcc(id) {
-      await fetch('/api/v1/accounts/' + id + '/toggle', { method: 'PATCH', headers: { 'X-API-Key': getApiKey() } });
-      await syncAll();
-    }
-
-    async function removeAcc(id) {
-      await fetch('/api/v1/accounts/' + id, { method: 'DELETE', headers: { 'X-API-Key': getApiKey() } });
-      await syncAll();
-    }
-
-    async function triggerKillSwitch() {
-      await fetch('/api/v1/kill-switch', { method: 'POST', headers: { 'X-API-Key': getApiKey() } });
-      await syncAll();
-    }
-
-    async function resetKillSwitch() {
-      await fetch('/api/v1/kill-switch/reset', { method: 'POST', headers: { 'X-API-Key': getApiKey() } });
-      await syncAll();
-    }
-
-    async function runTrade() {
-      const account_id_ref = document.getElementById('accountTargetSelect').value;
-      const symbol = document.getElementById('assetSelect').value;
-      const side = document.getElementById('sideSelect').value;
-      const amount_usd = Number(document.getElementById('amountUsdInput').value || 10);
-      const out = document.getElementById('tradeResultBox');
-      out.textContent = 'Consultando a los 5 agentes y ejecutando...';
-      try {
-        const res = await fetch('/api/v1/trade/execute', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-API-Key': getApiKey() },
-          body: JSON.stringify({ account_id_ref, symbol, side, amount_usd }),
-        });
-        const data = await res.json();
-        if (!res.ok) out.textContent = 'Error: ' + (data.detail || 'No se pudo ejecutar');
-        else {
-          out.textContent = `${data.execution.side} ${data.execution.symbol} (${data.execution.status}) · SMC: ${data.agents.smc.pattern} · ML: ${data.agents.ml.win_probability}%`;
-          syncAll();
-        }
-      } catch (e) {
-        out.textContent = 'Error de red: ' + e.message;
-      }
-    }
-
-    async function syncAll() {
-      await loadAccounts();
-      const emptyCard = document.getElementById('emptyCard');
-      const activeCard = document.getElementById('activeCard');
-      const badge = document.getElementById('statusBadge');
-
-      if (!accountsData.length) {
-        emptyCard.classList.remove('hidden');
-        activeCard.classList.add('hidden');
-        badge.textContent = 'Sin cuenta';
-        badge.className = 'text-xs font-semibold px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400';
-      } else {
-        emptyCard.classList.remove('hidden');
-        activeCard.classList.remove('hidden');
-        badge.textContent = `${accountsData.length} Cuenta(s) Activa(s)`;
-        badge.className = 'text-xs font-semibold px-3 py-1 rounded-full bg-emerald-950 border border-emerald-700 text-emerald-400';
-        document.getElementById('activeAccInfo').textContent =
-          `Cuentas conectadas: ${accountsData.map(a => a.label + ' (' + a.broker_name + ')').join(' · ')}`;
-      }
-
-      try {
-        const agRes = await fetch('/api/v1/agents/status', { headers: { 'X-API-Key': getApiKey() } });
-        if (agRes.ok) {
-          const agData = await agRes.json();
-          document.getElementById('bogotaClock').textContent = agData.risk?.bogota_time || '';
-          document.getElementById('pnlToday').textContent = Number(agData.risk?.today_pnl_usd || 0).toFixed(2);
-          document.getElementById('windowBanner').textContent = agData.window?.window || '';
-          document.getElementById('geminiStatusPill').textContent = agData.gemini_configured ? 'Gemini AI ON' : 'Gemini Fallback';
-
-          const resetBtn = document.getElementById('resetKillBtn');
-          if (agData.risk?.manual_kill_switch) resetBtn.classList.remove('hidden');
-          else resetBtn.classList.add('hidden');
-
-          document.getElementById('agentsListBox').innerHTML = (agData.agents || []).map(ag => `
-            <div class="bg-black/60 border border-zinc-800/80 rounded-xl p-2.5 flex justify-between items-start gap-2">
-              <div>
-                <div class="font-bold text-white">${ag.id}. ${ag.name}</div>
-                <div class="text-[11px] text-zinc-400">${ag.role}</div>
-              </div>
-              <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800">ACTIVO</span>
-            </div>
-          `).join('');
-        }
-
-        const trRes = await fetch('/api/v1/trades', { headers: { 'X-API-Key': getApiKey() } });
-        if (trRes.ok) {
-          const trData = await trRes.json();
-          const trades = trData.trades || [];
-          const tBox = document.getElementById('tradesBox');
-          if (trades.length) {
-            tBox.innerHTML = trades.map(t => `
-              <div class="py-2 border-b border-zinc-800/70 last:border-none">
-                <div class="flex justify-between font-bold text-white">
-                  <span>${t.symbol} · ${t.side} (${t.broker_name})</span>
-                  <span class="text-emerald-400">$${Number(t.amount_usd).toFixed(2)}</span>
-                </div>
-                <div class="text-[11px] text-zinc-400 mt-0.5">${t.pattern || ''} · ML ${t.ml_probability || 0}%</div>
-              </div>
-            `).join('');
+        recoverAccess() {
+          const val = this.recoveryInput.trim();
+          if (val && (val === this.recoveryCode || val === this.apiKey)) {
+            localStorage.removeItem('at_pin_hash');
+            localStorage.removeItem('at_webauthn_id');
+            this.pinHash = '';
+            this.webauthnId = '';
+            this.lockedScreen = false;
+            this.recoverMode = false;
+            this.recoveryInput = '';
+            alert('Bloqueo restablecido. Puedes configurar un nuevo PIN o Face ID en Config.');
+          } else {
+            alert('Codigo de recuperacion o API_SECRET_KEY invalido.');
           }
         }
-      } catch {}
+      };
     }
-
-    checkLockOnBoot();
-    updateSecurityUI();
-    syncAll();
   </script>
 </body>
 </html>

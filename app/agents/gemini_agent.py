@@ -1,76 +1,103 @@
+import json
+from typing import Any, Dict
 import httpx
-from app.config.settings import GEMINI_API_KEY
-from app.data.brokers_catalog import BROKERS_CATALOG, SERVER_ENV_NOTICE
+from app.config.settings import GEMINI_API_KEY, GEMINI_MODEL
 
 
-class GeminiValidatorAgent:
-    """Agente 3: Auditoría inteligente de señales + Asistente Gemini en el panel de Brókers."""
+async def audit_signal_with_gemini(
+    broker_name: str,
+    smc_data: Dict[str, Any],
+    ml_data: Dict[str, Any],
+) -> Dict[str, Any]:
+    if not GEMINI_API_KEY:
+        approved = bool(smc_data.get("has_signal")) and bool(ml_data.get("recommend_trade", True))
+        return {
+            "approved": approved,
+            "final_confidence": ml_data.get("adjusted_confidence", smc_data.get("base_confidence", 0.65)),
+            "source": "rule_ml_consensus",
+            "summary": f"{smc_data.get('reason', '')} | {ml_data.get('reason', '')}",
+        }
 
-    name = "Agente Gemini AI"
+    prompt = (
+        "Eres el auditor institucional de riesgos y Smart Money Concepts (SMC) de Apple Trader. "
+        "Evalua esta senal multi-activo y responde UNICAMENTE en JSON valido con llaves: "
+        '{"approved": true/false, "final_confidence": 0.0-1.0, "summary": "explicacion breve en espanol"}.\n'
+        f"Broker: {broker_name}\n"
+        f"SMC: {json.dumps(smc_data, ensure_ascii=False)}\n"
+        f"ML_Neural: {json.dumps(ml_data, ensure_ascii=False)}"
+    )
 
-    async def validate(self, broker_name: str, symbol: str, side: str, amount_usd: float, smc_info: dict, ml_info: dict) -> dict:
-        if not GEMINI_API_KEY:
-            return {
-                "agent": self.name,
-                "approved": True,
-                "reason": (
-                    f"Consenso SMC ({smc_info['pattern']}, conf {smc_info['confidence']}%) + "
-                    f"ML ({ml_info['win_probability']}%) aprobado para {symbol} {side}."
-                ),
-            }
-
-        prompt = (
-            f"Eres el Agente Auditor de Apple Trader. Responde en máximo 2 líneas en español: "
-            f"Broker={broker_name}, Activo={symbol}, Orden={side}, Monto=${amount_usd} USD, "
-            f"PatrónSMC={smc_info['pattern']}, RSI={smc_info['rsi']}, ProbML={ml_info['win_probability']}%."
-        )
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
-        try:
-            async with httpx.AsyncClient(timeout=8.0) as client:
-                resp = await client.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
-                data = resp.json()
-                text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                return {"agent": self.name, "approved": True, "reason": text}
-        except Exception as exc:
-            return {"agent": self.name, "approved": True, "reason": f"Validación local activa ({exc})."}
-
-    async def ask_broker_advisor(self, question: str, broker_id: str = "", bogota_window: str = "") -> dict:
-        broker = next((b for b in BROKERS_CATALOG if b["id"] == broker_id), None)
-        broker_ctx = (
-            f"Broker seleccionado: {broker['name']} ({broker['category']}). "
-            f"Pasos API: {broker['api_steps']}. "
-            f"Activos: {', '.join(a['symbol'] for a in broker['assets'])}."
-            if broker
-            else "Brokers disponibles: Alpaca Markets, OANDA, Coinbase Advanced, Kraken e IBKR."
-        )
-
-        if not GEMINI_API_KEY:
-            fallback = (
-                f"{SERVER_ENV_NOTICE['message']} "
-                + (f"En {broker['name']}: {broker['api_steps']}" if broker else "Elige un broker arriba para ver cómo sacar su API Key y pegarla en la pestaña Cuentas.")
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+    try:
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            res = await client.post(
+                url,
+                json={
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.2, "responseMimeType": "application/json"},
+                },
             )
-            return {"agent": self.name, "source": "local_fallback", "answer": fallback}
+            if res.status_code == 200:
+                raw_text = (
+                    res.json()
+                    .get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [{}])[0]
+                    .get("text", "{}")
+                )
+                parsed = json.loads(raw_text)
+                return {
+                    "approved": bool(parsed.get("approved", True)) and bool(ml_data.get("recommend_trade", True)),
+                    "final_confidence": float(
+                        parsed.get("final_confidence", ml_data.get("adjusted_confidence", 0.68))
+                    ),
+                    "source": GEMINI_MODEL,
+                    "summary": str(parsed.get("summary", ml_data.get("reason", ""))),
+                }
+    except Exception:
+        pass
 
-        system_prompt = (
-            "Eres el Asistente Gemini integrado dentro del panel de Brókers de Apple Trader. "
-            "Regla clave de arquitectura: Las cuentas de brokers NO van en las variables de entorno de Render; "
-            "las variables de entorno de Render son únicamente para MONGO_URI, API_SECRET_KEY, GEMINI_API_KEY, "
-            "TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID. Las credenciales de Alpaca, OANDA, Coinbase o Kraken se agregan "
-            "directamente desde el celular en la pestaña Cuentas de la app, donde el servidor las cifra con Fernet AES-256 "
-            "y las guarda en MongoDB Atlas para operar varias cuentas en paralelo. "
-            f"Contexto actual: {broker_ctx} Ventana horaria Bogotá: {bogota_window}. "
-            f"Responde de forma clara, directa y práctica en español (máximo 4 líneas) a: {question}"
+    approved = bool(smc_data.get("has_signal")) and bool(ml_data.get("recommend_trade", True))
+    return {
+        "approved": approved,
+        "final_confidence": ml_data.get("adjusted_confidence", smc_data.get("base_confidence", 0.65)),
+        "source": "fallback_ml_consensus",
+        "summary": f"{smc_data.get('reason', '')} | {ml_data.get('reason', '')}",
+    }
+
+
+async def ask_gemini_broker_guide(question: str) -> str:
+    if not GEMINI_API_KEY:
+        return (
+            "Guia rapida (GEMINI_API_KEY pendiente en Render): "
+            "1) En Render solo van MONGO_URI, API_SECRET_KEY, GEMINI_API_KEY y Telegram. "
+            "2) Las llaves de Alpaca, OANDA, Coinbase o Kraken se agregan aqui en la pestana Cuentas, "
+            "donde se cifran con Fernet AES-256 en MongoDB Atlas."
         )
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
-        try:
-            async with httpx.AsyncClient(timeout=10.0) as client:
-                resp = await client.post(url, json={"contents": [{"parts": [{"text": system_prompt}]}]})
-                data = resp.json()
-                text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
-                return {"agent": self.name, "source": "gemini-2.5-flash", "answer": text}
-        except Exception as exc:
-            return {
-                "agent": self.name,
-                "source": "fallback_error",
-                "answer": f"{SERVER_ENV_NOTICE['message']} (Detalle conexión Gemini: {exc})",
-            }
+
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+    system_prompt = (
+        "Eres el asistente integrado en la pestana Brokers de Apple Trader (bot en Python multi-activo y multi-cuenta). "
+        "Responde en espanol claro, directo y accionable. Recuerda que las credenciales de brokers no van en Render, "
+        "sino en la pestana Cuentas de la PWA cifradas con Fernet AES-256."
+    )
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            res = await client.post(
+                url,
+                json={
+                    "contents": [{"parts": [{"text": f"{system_prompt}\n\nPregunta: {question}"}]}],
+                    "generationConfig": {"temperature": 0.4},
+                },
+            )
+            if res.status_code == 200:
+                return (
+                    res.json()
+                    .get("candidates", [{}])[0]
+                    .get("content", {})
+                    .get("parts", [{}])[0]
+                    .get("text", "Sin respuesta.")
+                )
+            return f"Error consultando Gemini (HTTP {res.status_code})."
+    except Exception as exc:
+        return f"No se pudo conectar con Gemini: {exc}"

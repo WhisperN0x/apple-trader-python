@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Apple Trader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-black text-white min-h-screen pb-24 antialiased">
+  <div class="max-w-lg mx-auto px-4 pt-5">
+    <div class="flex items-center justify-between mb-5">
+      <div>
+        <h1 class="text-2xl font-bold tracking-tight">Apple Trader</h1>
+        <p class="text-xs text-zinc-400">Python FastAPI · API Directa Desde el Celular</p>
+      </div>
+      <span id="statusBadge" class="text-xs font-semibold px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400">
+        Sin cuenta
+      </span>
+    </div>
+
+    <section id="tab-home">
+      <div id="emptyCard" class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-6 text-center">
+        <h2 class="text-lg font-semibold mb-2">App lista sin datos precargados</h2>
+        <p class="text-xs text-zinc-400 leading-relaxed mb-4">
+          Abre tu cuenta en el navegador de tu celular, anota tus credenciales en <b>Cuentas</b> para que el bot opere por API, o entra a <b>Brókers</b> para ver qué activo opera en cada uno.
+        </p>
+        <button onclick="switchTab('accounts')" class="w-full py-3 rounded-xl bg-blue-600 font-semibold text-sm mb-2">
+          Anotar Cuenta del Broker
+        </button>
+        <button onclick="switchTab('brokers')" class="w-full py-3 rounded-xl bg-zinc-800 font-semibold text-sm text-zinc-200">
+          Ver Todos los Brókers y Activos
+        </button>
+      </div>
+
+      <div id="activeCard" class="hidden space-y-4">
+        <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Meta Diaria</div>
+          <div class="text-2xl font-bold mt-1">$<span id="pnlToday">0.00</span> <span class="text-sm text-zinc-400">/ $5.00 USD</span></div>
+          <div id="activeAccInfo" class="text-xs text-zinc-400 mt-1"></div>
+        </div>
+        <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4">
+          <div class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold mb-2">Operaciones del Bot</div>
+          <div id="tradesBox" class="text-xs text-zinc-400">Sin operaciones registradas todavía.</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-brokers" class="hidden space-y-4">
+      <div id="brokersCatalogBox"></div>
+    </section>
+
+    <section id="tab-accounts" class="hidden space-y-4">
+      <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 space-y-3">
+        <div class="text-xs uppercase tracking-wider text-zinc-400 font-semibold">Clave del Servidor (X-API-Key)</div>
+        <input id="serverKey" type="password" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
+        <button onclick="saveServerKey()" class="w-full py-2.5 rounded-xl bg-zinc-800 text-xs font-semibold">Guardar Clave</button>
+      </div>
+
+      <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 space-y-3">
+        <div class="text-xs uppercase tracking-wider text-zinc-400 font-semibold">Anotar Cuenta de Broker</div>
+        <select id="brokerSelect" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm"></select>
+        <select id="envSelect" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm">
+          <option value="PAPER">Demo / Paper</option>
+          <option value="LIVE">Real (LIVE)</option>
+        </select>
+        <input id="apiKeyInput" type="text" placeholder="API Key o Token del broker" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
+        <input id="apiSecretInput" type="text" placeholder="API Secret (si el broker lo pide)" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
+        <input id="accountIdInput" type="text" placeholder="Account ID (si el broker lo pide)" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
+        <button onclick="addBrokerAccount()" class="w-full py-3 rounded-xl bg-blue-600 font-semibold text-sm">Guardar Cuenta</button>
+        <div id="savedAccountsBox" class="pt-2 space-y-2"></div>
+      </div>
+
+      <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 space-y-3">
+        <div class="text-xs uppercase tracking-wider text-zinc-400 font-semibold">Enviar Orden Directa por API</div>
+        <select id="assetSelect" class="w-full bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm"></select>
+        <div class="grid grid-cols-2 gap-2">
+          <select id="sideSelect" class="bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm">
+            <option value="BUY">BUY (Compra)</option>
+            <option value="SELL">SELL (Venta)</option>
+          </select>
+          <input id="amountUsdInput" type="number" value="10" min="1" step="1" class="bg-black border border-zinc-800 rounded-xl px-3 py-2.5 text-sm" />
+        </div>
+        <button onclick="runTrade()" class="w-full py-3 rounded-xl bg-emerald-600 font-semibold text-sm">Ejecutar Orden en Broker</button>
+        <div id="tradeResultBox" class="text-xs text-zinc-300"></div>
+      </div>
+    </section>
+  </div>
+
+  <nav class="fixed bottom-0 inset-x-0 bg-zinc-950/95 border-t border-zinc-800 flex justify-around py-3">
+    <button onclick="switchTab('home')" id="nav-home" class="text-xs font-semibold text-blue-500">Inicio</button>
+    <button onclick="switchTab('brokers')" id="nav-brokers" class="text-xs font-semibold text-zinc-400">Brókers</button>
+    <button onclick="switchTab('accounts')" id="nav-accounts" class="text-xs font-semibold text-zinc-400">Cuentas</button>
+  </nav>
+
+  <script>
+    let brokersData = [];
+    let accountsData = JSON.parse(localStorage.getItem('at_py_accounts') || '[]');
+    const getApiKey = () => localStorage.getItem('at_py_key') || 'AppleTraderSecureKey2026_OCI';
+    document.getElementById('serverKey').value = getApiKey();
+
+    function saveServerKey() {
+      const val = document.getElementById('serverKey').value.trim();
+      if (val) localStorage.setItem('at_py_key', val);
+      alert('Clave guardada.');
+    }
+
+    function switchTab(name) {
+      ['home', 'brokers', 'accounts'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+        const btn = document.getElementById('nav-' + t);
+        btn.className = 'text-xs font-semibold ' + (t === name ? 'text-blue-500' : 'text-zinc-400');
+      });
+      if (name === 'brokers') loadBrokers();
+      if (name === 'accounts') { loadBrokers().then(() => { populateSelects(); renderAccounts(); }); }
+    }
+
+    async function loadBrokers() {
+      if (!brokersData.length) {
+        const res = await fetch('/api/v1/brokers');
+        const json = await res.json();
+        brokersData = json.brokers || [];
+      }
+      const container = document.getElementById('brokersCatalogBox');
+      container.innerHTML = brokersData.map(b => `
+        <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-4 space-y-3">
+          <div>
+            <div class="text-base font-bold">${b.name}</div>
+            <div class="text-xs text-blue-400">${b.category}</div>
+          </div>
+          <p class="text-xs text-zinc-300 leading-relaxed">${b.description}</p>
+          <div class="space-y-2 border-t border-zinc-800 pt-2">
+            <div class="text-[11px] uppercase tracking-wider text-zinc-400 font-semibold">Activos que el bot opera aquí</div>
+            ${b.assets.map(a => `
+              <div class="bg-black/60 border border-zinc-800/80 rounded-xl p-2.5">
+                <div class="flex justify-between text-xs font-bold">
+                  <span>${a.symbol} <span class="text-zinc-400 font-normal">· ${a.type}</span></span>
+                  <span class="text-emerald-400">${a.action_rule}</span>
+                </div>
+                <div class="text-[11px] text-zinc-400 mt-1">${a.detail}</div>
+              </div>
+            `).join('')}
+          </div>
+          <div class="flex gap-2 pt-1">
+            <a href="${b.portal_url}" target="_blank" rel="noopener" class="flex-1 text-center py-2 rounded-xl bg-blue-600 text-xs font-semibold">Abrir Portal</a>
+            <a href="${b.website_url}" target="_blank" rel="noopener" class="flex-1 text-center py-2 rounded-xl bg-zinc-800 text-xs font-semibold">Sitio Web</a>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function populateSelects() {
+      const bSel = document.getElementById('brokerSelect');
+      const aSel = document.getElementById('assetSelect');
+      if (!brokersData.length) return;
+      bSel.innerHTML = brokersData.map(b => `<option value="${b.id}">${b.name} — ${b.category}</option>`).join('');
+      const updateAssets = () => {
+        const chosen = brokersData.find(b => b.id === bSel.value) || brokersData[0];
+        aSel.innerHTML = chosen.assets.map(a => `<option value="${a.symbol}">${a.symbol} (${a.type})</option>`).join('');
+      };
+      bSel.onchange = updateAssets;
+      updateAssets();
+    }
+
+    async function addBrokerAccount() {
+      const broker_id = document.getElementById('brokerSelect').value;
+      const environment = document.getElementById('envSelect').value;
+      const api_key = document.getElementById('apiKeyInput').value.trim();
+      const api_secret = document.getElementById('apiSecretInput').value.trim();
+      const account_id = document.getElementById('accountIdInput').value.trim();
+      if (!api_key) return alert('Ingresa la API Key o Token.');
+
+      const payload = { broker_id, environment, api_key, api_secret, account_id };
+      accountsData.unshift(payload);
+      localStorage.setItem('at_py_accounts', JSON.stringify(accountsData));
+      document.getElementById('apiKeyInput').value = '';
+      document.getElementById('apiSecretInput').value = '';
+      document.getElementById('accountIdInput').value = '';
+
+      try {
+        await fetch('/api/v1/accounts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-API-Key': getApiKey() },
+          body: JSON.stringify(payload)
+        });
+      } catch {}
+
+      renderAccounts();
+      syncHome();
+      switchTab('home');
+    }
+
+    function renderAccounts() {
+      const box = document.getElementById('savedAccountsBox');
+      if (!accountsData.length) {
+        box.innerHTML = '<div class="text-xs text-zinc-500">Sin cuentas anotadas.</div>';
+        return;
+      }
+      box.innerHTML = accountsData.map((a, idx) => `
+        <div class="flex items-center justify-between bg-black/60 border border-zinc-800 rounded-xl px-3 py-2 text-xs">
+          <div><span class="font-bold uppercase">${a.broker_id}</span> · ${a.environment}</div>
+          <button onclick="removeAcc(${idx})" class="text-red-400 font-semibold">Quitar</button>
+        </div>
+      `).join('');
+    }
+
+    function removeAcc(idx) {
+      accountsData.splice(idx, 1);
+      localStorage.setItem('at_py_accounts', JSON.stringify(accountsData));
+      renderAccounts();
+      syncHome();
+    }
+
+    async function runTrade() {
+      const symbol = document.getElementById('assetSelect').value;
+      const side = document.getElementById('sideSelect').value;
+      const amount_usd = Number(document.getElementById('amountUsdInput').value || 10);
+      const out = document.getElementById('tradeResultBox');
+      out.textContent = 'Ejecutando orden por API...';
+      try {
+        const res = await fetch('/api/v1/trade/execute', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-API-Key': getApiKey() },
+          body: JSON.stringify({ symbol, side, amount_usd })
+        });
+        const data = await res.json();
+        if (!res.ok) out.textContent = 'Error: ' + (data.detail || 'No se pudo ejecutar');
+        else {
+          out.textContent = `Orden ${data.execution.side} ${data.execution.symbol} (${data.execution.status}) · ML: ${data.ai.ml_probability}%`;
+          syncHome();
+        }
+      } catch (e) {
+        out.textContent = 'Error de red: ' + e.message;
+      }
+    }
+
+    async function syncHome() {
+      const emptyCard = document.getElementById('emptyCard');
+      const activeCard = document.getElementById('activeCard');
+      const badge = document.getElementById('statusBadge');
+
+      if (!accountsData.length) {
+        emptyCard.classList.remove('hidden');
+        activeCard.classList.add('hidden');
+        badge.textContent = 'Sin cuenta';
+        badge.className = 'text-xs font-semibold px-3 py-1 rounded-full bg-zinc-900 border border-zinc-800 text-zinc-400';
+        return;
+      }
+
+      emptyCard.classList.add('hidden');
+      activeCard.classList.remove('hidden');
+      badge.textContent = 'Bot Activo';
+      badge.className = 'text-xs font-semibold px-3 py-1 rounded-full bg-emerald-950 border border-emerald-700 text-emerald-400';
+      document.getElementById('activeAccInfo').textContent =
+        `Cuenta vinculada: ${accountsData[0].broker_id.toUpperCase()} (${accountsData[0].environment})`;
+
+      try {
+        const res = await fetch('/api/v1/trades', { headers: { 'X-API-Key': getApiKey() } });
+        if (!res.ok) return;
+        const data = await res.json();
+        document.getElementById('pnlToday').textContent = Number(data.pnl?.today_pnl_usd || 0).toFixed(2);
+        const trades = data.trades || [];
+        const tBox = document.getElementById('tradesBox');
+        if (trades.length) {
+          tBox.innerHTML = trades.map(t => `
+            <div class="flex justify-between py-2 border-b border-zinc-800/70 last:border-none">
+              <div><span class="font-bold text-white">${t.symbol}</span> · ${t.side} (${t.broker_name})</div>
+              <div class="text-emerald-400 font-semibold">$${Number(t.amount_usd).toFixed(2)}</div>
+            </div>
+          `).join('');
+        }
+      } catch {}
+    }
+
+    syncHome();
+  </script>
+</body>
+</html>

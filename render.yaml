@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: trading-agent-pwa-1
+    env: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.10"
+      - key: API_SECRET_KEY
+        value: AppleTraderSecureKey2026_OCI
+      - key: DAILY_PROFIT_TARGET_USD
+        value: "5.00"
+      - key: MONGO_URI
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false

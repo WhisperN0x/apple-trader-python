@@ -1,19 +1,15 @@
-# Apple Trader v4 — Multi-Asset Autonomous AI Bot (Break-Even/Trailing + Microfractalidad 1H/5m + Auto-Backtest Nocturno + Telegram Interactivo + Macro Shield + Apple Stocks PWA)
+# Apple Trader v3 — Puente PAPER (Demo) -> LIVE (Real) en Python
 
-Sistema autónomo institucional en **Python 3.11 + FastAPI + Motor MongoDB + Scikit-Learn (MLP + RandomForest + HistGradientBoosting) + Google Gemini**.
+Sistema autónomo de trading multi-activo y multi-cuenta en **Python 3.11+ (FastAPI + Uvicorn + APScheduler + Motor MongoDB + Scikit-Learn + NumPy + Pandas + Google Gemini + Cifrado Fernet AES-256)** con pipeline completo de aprendizaje **PAPER -> LIVE**.
 
-## Nuevas Capacidades Integradas en v4
-1. **Break-Even y Trailing Stop Automático (`app/agents/orchestrator_agent.py`):**
-   - Al alcanzar `+0.9x ATR` de beneficio flotante, mueve el Stop Loss al precio de entrada (**Break-Even**).
-   - Al superar `+1.2x ATR`, activa **Trailing Stop dinámico** a `0.7x ATR` del precio actual para asegurar ganancias crecientes.
-2. **Microfractalidad Multi-Temporal 1H + 5m (`app/agents/smc_agent.py`):**
-   - Evalúa primero la dirección institucional macro en velas de **1 hora (`1Hour`)** y solo valida entradas en **5 minutos (`5Min`)** alineadas con esa estructura (`BOS`, `CHoCH`, `Order Block`, `Patrones M/N`).
-3. **Auto-Backtest Nocturno + Auto-Pausa de Activos Débiles (`app/agents/backtest_agent.py`, `app/agents/ml_agent.py`):**
-   - Cada noche a las **23:30 COT** descarga velas nuevas y reentrena la Red Neuronal MLP + RandomForest + HistGradientBoosting.
-   - Si un activo cae por debajo del 40% de acierto en sus últimas 15 operaciones, se pausa automáticamente.
-4. **Escudo Anti-Noticias Macro (`app/services/macro_calendar.py`):**
-   - Consulta el calendario económico cada 6 horas y pausa aperturas ±15 min alrededor de eventos USD de alto impacto (FOMC, CPI, NFP, PIB).
-5. **Bot de Telegram Interactivo (`app/services/telegram_bot.py`):**
-   - Comandos directos desde el chat: `/estado`, `/backtest`, `/ciclo`, `/noticias`, `/pausar`, `/reanudar`, `/ayuda`.
-6. **Gráficas estilo Apple Stocks + Anillo de Ahorro Acumulado (`app/static/index.html`):**
-   - Gráfico SVG interactivo por activo con precio en vivo, Entry, Take Profit y Stop Loss/Trailing, más anillo de ahorro acumulado hacia tu meta.
+## Arquitectura del Puente PAPER -> LIVE
+1. **Capa de Exploración en `PAPER` (Laboratorio 24/7):**
+   - Opera con umbrales amplios (`>= 55%`) + exploración epsilon-Greedy (`PAPER_EXPLORATION_EPSILON=0.20`), pruebas A/B de ratios Riesgo/Beneficio (`1:1.5`, `1:2.0`, `1:2.5`), mapeo de horarios/sesiones y escalado fraccional de lote.
+   - Guarda cada experimento en MongoDB (`trades` con `environment="PAPER"` y `learning_source=True`) incluyendo patrón SMC, volatilidad, spread, hora UTC, probabilidad previa, ratio R:B y resultado neto penalizado por slippage/comisiones reales.
+2. **Entrenamiento y Validación Estadística (`app/agents/ml_trainer.py`):**
+   - Reentrena un ensamble **RandomForestClassifier + MLPClassifier** con `sample_weight` exponencial (*Time Decay* de 10 días) y penalización por *slippage* y comisiones.
+   - Calcula *Win Rate*, *Profit Factor*, esperanza matemática, lista blanca de horas rentables y detección de *Concept Drift* en las últimas 15 operaciones `PAPER`.
+3. **Filtro de Promoción a `LIVE` (Explotación Conservadora):**
+   - La cuenta `LIVE` nunca mezcla su PnL diario (`$5.00 USD` meta / `$15.00 USD` drawdown) con `PAPER` y solo ejecuta señales cuando cumplen:
+     - Probabilidad ML reentrenada `>= 78.0%`.
+     - Patrón + activo promovidos con *Profit Factor* `> 1.35` y muestras suficientes en `PAPER`, sin *Concept Drift* activo.

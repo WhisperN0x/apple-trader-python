@@ -1,44 +1,30 @@
 from typing import Any, Dict, List, Optional
-from motor.motor_asyncio import AsyncIOMotorClient
+from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 from app.config.settings import MONGO_URI, MONGO_DB_NAME
 
 _client: Optional[AsyncIOMotorClient] = None
-_db = None
+_db: Optional[AsyncIOMotorDatabase] = None
 
 memory_accounts: List[Dict[str, Any]] = []
 memory_trades: List[Dict[str, Any]] = []
-memory_ml_metrics: Dict[str, Any] = {
-    "mode": "observation",
-    "samples": 0,
-    "required": 20,
-    "last_trained_at": None,
-}
-memory_system_state: Dict[str, Any] = {
-    "kill_switch": False,
-    "bot_enabled": True,
-    "last_nightly_backtest": None,
-}
+memory_promotions: List[Dict[str, Any]] = []
+memory_bot_state: Dict[str, Any] = {}
 
 
-async def connect_db():
+async def connect_db() -> Optional[AsyncIOMotorDatabase]:
     global _client, _db
     if not MONGO_URI:
-        _db = None
         return None
     try:
         _client = AsyncIOMotorClient(MONGO_URI, serverSelectionTimeoutMS=5000)
-        await _client.admin.command("ping")
         _db = _client[MONGO_DB_NAME]
-        await _db.trades.create_index([("created_at", -1)])
-        await _db.trades.create_index([("symbol", 1), ("result", 1)])
-        await _db.trades.create_index([("status", 1)])
-        await _db.accounts.create_index([("created_at", -1)])
+        await _client.admin.command("ping")
         return _db
     except Exception as exc:
-        print(f"[DB] Advertencia: no se pudo conectar a MongoDB Atlas ({exc}). Usando memoria temporal.")
+        print(f"[DB] Fallback a memoria por error conectando a MongoDB: {exc}")
         _db = None
         return None
 
 
-def get_db():
+def get_db() -> Optional[AsyncIOMotorDatabase]:
     return _db

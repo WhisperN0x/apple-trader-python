@@ -1,9 +1,11 @@
 {
-  "name": "Apple Trader AI",
-  "short_name": "AppleTrader",
+  "name": "Apple Trader v3 · PAPER to LIVE",
+  "short_name": "Apple Trader",
+  "description": "Bot multi-activo y multi-cuenta en Python con aprendizaje continuo PAPER -> LIVE.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "orientation": "portrait",
   "icons": []
 }

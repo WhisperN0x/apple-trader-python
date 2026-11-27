@@ -1,28 +1,18 @@
 services:
   - type: web
-    name: trading-agent-pwa-1
+    name: apple-trader-python-bot
     env: python
-    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION
-        value: "3.11.10"
+        value: 3.11.9
       - key: API_SECRET_KEY
-        value: AppleTraderSecureKey2026_OCI
-      - key: DAILY_PROFIT_TARGET_USD
-        value: "7.00"
-      - key: DAILY_MAX_LOSS_USD
-        value: "-3.50"
-      - key: GOOD_DAY_TARGET_USD
-        value: "14.00"
-      - key: SAVING_GOAL_USD
-        value: "1200.00"
-      - key: SAVING_GOAL_NAME
-        value: "iPhone Duo"
-      - key: PUBLIC_BASE_URL
-        value: "https://trading-agent-pwa-1.onrender.com"
+        sync: false
       - key: MONGO_URI
+        sync: false
+      - key: FERNET_KEY
         sync: false
       - key: GEMINI_API_KEY
         sync: false
@@ -36,3 +26,19 @@ services:
         sync: false
       - key: NOTION_DATABASE_ID
         sync: false
+      - key: DAILY_PROFIT_TARGET_USD
+        value: "5.00"
+      - key: DAILY_MAX_DRAWDOWN_USD
+        value: "15.00"
+      - key: AUTO_TRADE_ENABLED
+        value: "false"
+      - key: SCAN_INTERVAL_SECONDS
+        value: "60"
+      - key: PAPER_EXPLORATION_EPSILON
+        value: "0.20"
+      - key: LIVE_MIN_ML_PROB
+        value: "78.0"
+      - key: LIVE_MIN_PROFIT_FACTOR
+        value: "1.35"
+      - key: LIVE_MIN_PAPER_SAMPLES
+        value: "20"

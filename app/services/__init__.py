@@ -1,1 +1,1 @@
-"""Notifications and logging services package."""
+"""Notifications, accounting ledger and logging services package."""

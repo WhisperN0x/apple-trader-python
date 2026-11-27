@@ -1,15 +1,13 @@
-# Apple Trader v3 — Puente PAPER (Demo) -> LIVE (Real) en Python
+# Apple Trader v6.4 — Polymathematical Quantitative Engine + Deep RL (DQN & Actor-Critic) + Trailing Profit Lock
 
-Sistema autónomo de trading multi-activo y multi-cuenta en **Python 3.11+ (FastAPI + Uvicorn + APScheduler + Motor MongoDB + Scikit-Learn + NumPy + Pandas + Google Gemini + Cifrado Fernet AES-256)** con pipeline completo de aprendizaje **PAPER -> LIVE**.
+Sistema autónomo multi-activo y multi-cuenta en **Python 3.11+ (FastAPI + Uvicorn + APScheduler + Motor MongoDB + Scikit-Learn + NumPy + Pandas + Google Gemini + Fernet AES-256)** desplegable en Render:
 
-## Arquitectura del Puente PAPER -> LIVE
-1. **Capa de Exploración en `PAPER` (Laboratorio 24/7):**
-   - Opera con umbrales amplios (`>= 55%`) + exploración epsilon-Greedy (`PAPER_EXPLORATION_EPSILON=0.20`), pruebas A/B de ratios Riesgo/Beneficio (`1:1.5`, `1:2.0`, `1:2.5`), mapeo de horarios/sesiones y escalado fraccional de lote.
-   - Guarda cada experimento en MongoDB (`trades` con `environment="PAPER"` y `learning_source=True`) incluyendo patrón SMC, volatilidad, spread, hora UTC, probabilidad previa, ratio R:B y resultado neto penalizado por slippage/comisiones reales.
-2. **Entrenamiento y Validación Estadística (`app/agents/ml_trainer.py`):**
-   - Reentrena un ensamble **RandomForestClassifier + MLPClassifier** con `sample_weight` exponencial (*Time Decay* de 10 días) y penalización por *slippage* y comisiones.
-   - Calcula *Win Rate*, *Profit Factor*, esperanza matemática, lista blanca de horas rentables y detección de *Concept Drift* en las últimas 15 operaciones `PAPER`.
-3. **Filtro de Promoción a `LIVE` (Explotación Conservadora):**
-   - La cuenta `LIVE` nunca mezcla su PnL diario (`$5.00 USD` meta / `$15.00 USD` drawdown) con `PAPER` y solo ejecuta señales cuando cumplen:
-     - Probabilidad ML reentrenada `>= 78.0%`.
-     - Patrón + activo promovidos con *Profit Factor* `> 1.35` y muestras suficientes en `PAPER`, sin *Concept Drift* activo.
+1. **Candado Dinámico de Ganancias (`Trailing Profit Lock` — `app/agents/risk_agent.py`):**
+   - Elimina el techo fijo que apagaba el bot al tocar `$5.00 USD`: una vez superada la meta base (`DAILY_PROFIT_TARGET_USD`), activa un piso móvil (*Profit Ratchet*) que asegura el `80%` (`PROFIT_LOCK_RETENTION_RATIO`) del pico máximo de ganancia del día. Si es un día extraordinario (ej. `$500` o `$10,000 USD`), deja correr la racha y solo bloquea la sesión si la ganancia retrocede hasta el piso asegurado o si se toca el límite duro de pérdida diaria.
+2. **Sizing Porcentual Conectado al Balance Real (`app/brokers/executor.py` + `app/agents/rl_actor_critic.py`):**
+   - Consulta el balance real de la cuenta vía API (`GET /v2/account` en Alpaca / `/v3/accounts` en OANDA) y calcula el riesgo base por operación (`RISK_PER_TRADE_PCT`, por defecto `1.0%`), modulado por el agente **Deep RL (`Dueling DQN + Actor-Critic`)** y por los filtros cuantitativos.
+3. **Motor Polimatemático Universitario, Aeroespacial y Empresarial (`app/agents/polymathematical_engine.py`):**
+   - **U. Distrital (Matemáticas Discretas, Grafos, Autómatas AFD, Cadenas de Markov):** Lógica proposicional CNF, máquina de estados estricta por orden (`IDLE -> VALIDATED -> SENT -> OPEN_RISK -> TRAILING_ACTIVE -> CLOSED`) y matriz de transición de regímenes.
+   - **MIT / Harvard / Yale / MIPT:** Filtro de Kalman 1D sin retraso, Divergencia de Kullback-Leibler ($D_{KL}$), Thompson Sampling Bayesiano, varianza EWMA/GARCH y Exponente de Hurst ($H$).
+   - **NASA / CNSA (Aeroespacial) y Ciencias Naturales:** Supervisor FDIR de integridad de telemetría/spreads, Observador ADRC de perturbaciones externas, Energía de Activación química ($E_a$) para validar volumen en rupturas BOS y recuperación fisiológica (*Cooldown* tras 2 pérdidas consecutivas).
+   - **Arquitecturas Empresariales Globales (Suiza UBS, Dubái, MELI, Nintendo, Groenlandia):** Bóveda de preservación de ganancias, filtro de anomalías de microestructura (MELI), ranking ELO dinámico por activo/patrón (Nintendo), ventanas de liquidez global (Dubái/Londres/NY) y resiliencia *Store-and-Forward* con respaldo en memoria.

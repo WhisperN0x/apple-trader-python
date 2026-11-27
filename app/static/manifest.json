@@ -1,7 +1,7 @@
 {
-  "name": "Apple Trader v3 · PAPER to LIVE",
+  "name": "Apple Trader v6.4 · Polimatemático & Deep RL",
   "short_name": "Apple Trader",
-  "description": "Bot multi-activo y multi-cuenta en Python con aprendizaje continuo PAPER -> LIVE.",
+  "description": "Bot cuantitativo multi-activo en Python con motor polimatemático, Deep RL (DQN + Actor-Critic), sizing porcentual real y Trailing Profit Lock.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#090d16",

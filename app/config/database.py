@@ -8,7 +8,9 @@ _db: Optional[AsyncIOMotorDatabase] = None
 memory_accounts: List[Dict[str, Any]] = []
 memory_trades: List[Dict[str, Any]] = []
 memory_promotions: List[Dict[str, Any]] = []
-memory_bot_state: Dict[str, Any] = {}
+memory_neural_weights: Dict[str, Any] = {}
+memory_rl_weights: Dict[str, Any] = {}
+memory_daily_peak: Dict[str, float] = {}
 
 
 async def connect_db() -> Optional[AsyncIOMotorDatabase]:
@@ -21,7 +23,7 @@ async def connect_db() -> Optional[AsyncIOMotorDatabase]:
         await _client.admin.command("ping")
         return _db
     except Exception as exc:
-        print(f"[DB] Fallback a memoria por error conectando a MongoDB: {exc}")
+        print(f"[DB] Fallback Store-and-Forward a memoria por error MongoDB: {exc}")
         _db = None
         return None
 

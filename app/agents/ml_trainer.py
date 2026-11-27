@@ -1,57 +1,254 @@
+import base64
 import math
+import pickle
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.feature_extraction import FeatureHasher
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
-from app.config.database import get_db, memory_promotions, memory_trades
+from app.agents.polymathematical_engine import update_asset_elo
+from app.agents.rl_actor_critic import get_rl_agent, get_rl_summary, save_rl_weights_to_db
+from app.config.database import get_db, memory_neural_weights, memory_promotions, memory_trades
 from app.config.settings import (
     LIVE_MIN_PAPER_SAMPLES,
     LIVE_MIN_PROFIT_FACTOR,
     TIME_DECAY_HALF_LIFE_DAYS,
 )
 
-_RF_MODEL: Optional[RandomForestClassifier] = None
-_MLP_MODEL: Optional[MLPClassifier] = None
-_SCALER: Optional[StandardScaler] = None
+_HASHER = FeatureHasher(n_features=32, input_type="dict")
+
+CANDIDATE_TOPOLOGIES: List[Dict[str, Any]] = [
+    {"id": "NN-COMPACT-2L", "layers": (32, 16), "activation": "relu", "alpha": 0.0005},
+    {"id": "NN-DEEP-3L", "layers": (64, 32, 16), "activation": "relu", "alpha": 0.0003},
+    {"id": "NN-WIDE-4L", "layers": (128, 64, 32, 16), "activation": "relu", "alpha": 0.0002},
+    {"id": "NN-TANH-REGIME", "layers": (96, 48, 24), "activation": "tanh", "alpha": 0.0004},
+]
+
+_CHAMPION_TOPOLOGY_ID: str = "NN-DEEP-3L"
+_ONLINE_MLP: Optional[MLPClassifier] = None
+_CHAMPION_MLP: Optional[MLPClassifier] = None
+_RF_GUARD: Optional[RandomForestClassifier] = None
+_ONLINE_SCALER: Optional[StandardScaler] = None
+_TOTAL_SYNAPTIC_UPDATES: int = 0
+_KNOWN_SYMBOLS: set = set()
+_KNOWN_PATTERNS: set = set()
 _PROMOTED_MAP: Dict[str, Dict[str, Any]] = {}
+
 _LAST_TRAINING_SUMMARY: Dict[str, Any] = {
     "trained_at": None,
     "samples_used": 0,
     "paper_samples": 0,
     "live_samples": 0,
+    "total_synaptic_updates": 0,
+    "champion_topology": "NN-DEEP-3L (64 -> 32 -> 16)",
+    "champion_val_accuracy_pct": 0.0,
+    "unique_symbols_learned": 0,
+    "unique_patterns_learned": 0,
     "promoted_count": 0,
     "drift_paused_count": 0,
-    "model_type": "RandomForest + MLP Neural Network (Bootstrap)",
+    "model_type": "Apple Trader v6.4 · Polimatemático + Deep RL (DQN/Actor-Critic) + NN Sin Límites",
     "promotions": [],
+    "rl_summary": {},
 }
 
 
-def _bootstrap_models() -> Tuple[RandomForestClassifier, MLPClassifier, StandardScaler]:
-    global _RF_MODEL, _MLP_MODEL, _SCALER
-    if _RF_MODEL is not None and _MLP_MODEL is not None and _SCALER is not None:
-        return _RF_MODEL, _MLP_MODEL, _SCALER
+def build_unlimited_feature_vector(
+    symbol: str,
+    pattern: str,
+    session: str,
+    momentum: float,
+    volatility: float,
+    rsi_proxy: float,
+    structure_score: float,
+    hour_utc: int,
+    spread_ratio: float,
+    rr_ratio: float = 2.0,
+) -> np.ndarray:
+    hour_sin = math.sin(2.0 * math.pi * (hour_utc / 24.0))
+    hour_cos = math.cos(2.0 * math.pi * (hour_utc / 24.0))
+    numeric_feats = np.array([
+        float(momentum),
+        float(volatility),
+        float(rsi_proxy) / 100.0,
+        float(structure_score),
+        hour_sin,
+        hour_cos,
+        float(spread_ratio),
+        float(rr_ratio) / 3.0,
+        float(momentum) / max(float(volatility), 1e-5),
+    ], dtype=float)
 
-    rng = np.random.default_rng(123)
-    x_train = rng.normal(
-        loc=[0.0, 0.006, 50.0, 0.65, 0.0, 0.004],
-        scale=[0.015, 0.003, 15.0, 0.22, 0.7, 0.002],
-        size=(300, 6),
-    )
-    y_train = (((x_train[:, 0] > 0.001) & (x_train[:, 3] >= 0.58)) | (x_train[:, 2] < 34)).astype(int)
+    cat_dict = {
+        f"sym={str(symbol).upper()}": 1.0,
+        f"pat={str(pattern).upper()}": 1.0,
+        f"ses={str(session).upper()}": 1.0,
+        f"combo={str(symbol).upper()}::{str(pattern).upper()}": 1.0,
+    }
+    hashed_cats = _HASHER.transform([cat_dict]).toarray()[0]
+    return np.concatenate([numeric_feats, hashed_cats]).reshape(1, -1)
+
+
+def _init_unlimited_brain() -> Tuple[MLPClassifier, MLPClassifier, RandomForestClassifier, StandardScaler]:
+    global _ONLINE_MLP, _CHAMPION_MLP, _RF_GUARD, _ONLINE_SCALER
+    if _ONLINE_MLP is not None and _CHAMPION_MLP is not None and _RF_GUARD is not None and _ONLINE_SCALER is not None:
+        return _ONLINE_MLP, _CHAMPION_MLP, _RF_GUARD, _ONLINE_SCALER
+
+    rng = np.random.default_rng(777)
+    x_list = []
+    y_list = []
+    sample_syms = ["AAPL", "NVDA", "MSFT", "QQQ", "BTC/USD", "XAU_USD", "EUR_USD", "ETH-USD"]
+    sample_pats = ["BULLISH_BOS_N", "BEARISH_CHoCH_M", "ORDER_BLOCK_DEMAND", "ORDER_BLOCK_SUPPLY"]
+    for i in range(320):
+        sym = sample_syms[i % len(sample_syms)]
+        pat = sample_pats[i % len(sample_pats)]
+        mom = float(rng.normal(0.0, 0.015))
+        vol = float(abs(rng.normal(0.006, 0.0025)))
+        rsi = float(np.clip(rng.normal(50.0, 15.0), 15.0, 85.0))
+        struct = float(np.clip(rng.normal(0.68, 0.18), 0.25, 0.96))
+        hr = int(rng.integers(0, 24))
+        spr = float(abs(rng.normal(0.003, 0.0015)))
+        vec = build_unlimited_feature_vector(sym, pat, "NEW_YORK", mom, vol, rsi, struct, hr, spr, 2.0)[0]
+        label = int(((mom > 0.001) and (struct >= 0.58)) or (rsi < 33.0))
+        x_list.append(vec)
+        y_list.append(label)
+
+    x_boot = np.array(x_list, dtype=float)
+    y_boot = np.array(y_list, dtype=int)
 
     scaler = StandardScaler()
-    x_scaled = scaler.fit_transform(x_train)
+    scaler.partial_fit(x_boot)
+    x_scaled = scaler.transform(x_boot)
 
-    rf = RandomForestClassifier(n_estimators=80, max_depth=8, random_state=42)
-    rf.fit(x_train, y_train)
+    online_mlp = MLPClassifier(
+        hidden_layer_sizes=(128, 64, 32),
+        activation="relu",
+        solver="adam",
+        alpha=0.0002,
+        learning_rate_init=0.0015,
+        warm_start=True,
+        random_state=42,
+    )
+    online_mlp.partial_fit(x_scaled, y_boot, classes=np.array([0, 1]))
 
-    mlp = MLPClassifier(hidden_layer_sizes=(24, 12), max_iter=300, random_state=42)
-    mlp.fit(x_scaled, y_train)
+    champion_mlp = MLPClassifier(
+        hidden_layer_sizes=(64, 32, 16),
+        activation="relu",
+        max_iter=400,
+        random_state=42,
+    )
+    champion_mlp.fit(x_scaled, y_boot)
 
-    _RF_MODEL, _MLP_MODEL, _SCALER = rf, mlp, scaler
-    return rf, mlp, scaler
+    rf_guard = RandomForestClassifier(n_estimators=100, max_depth=10, random_state=42)
+    rf_guard.fit(x_boot, y_boot)
+
+    _ONLINE_MLP, _CHAMPION_MLP, _RF_GUARD, _ONLINE_SCALER = online_mlp, champion_mlp, rf_guard, scaler
+    return online_mlp, champion_mlp, rf_guard, scaler
+
+
+async def save_neural_weights_to_db() -> None:
+    if _ONLINE_MLP is None or _ONLINE_SCALER is None:
+        return
+    try:
+        blob = base64.b64encode(
+            pickle.dumps({
+                "online_mlp": _ONLINE_MLP,
+                "champion_mlp": _CHAMPION_MLP,
+                "online_scaler": _ONLINE_SCALER,
+                "champion_id": _CHAMPION_TOPOLOGY_ID,
+                "updates": _TOTAL_SYNAPTIC_UPDATES,
+            })
+        ).decode("ascii")
+        doc = {
+            "_id": "unlimited_neural_brain_v6",
+            "weights_b64": blob,
+            "champion_topology": _CHAMPION_TOPOLOGY_ID,
+            "total_synaptic_updates": _TOTAL_SYNAPTIC_UPDATES,
+            "updated_at": datetime.now(timezone.utc),
+        }
+        db = get_db()
+        if db is not None:
+            await db.neural_weights.replace_one({"_id": "unlimited_neural_brain_v6"}, doc, upsert=True)
+        else:
+            memory_neural_weights.update(doc)
+    except Exception as exc:
+        print(f"[NN] Aviso guardando pesos sinapticos: {exc}")
+
+
+async def load_neural_weights_from_db() -> bool:
+    global _ONLINE_MLP, _CHAMPION_MLP, _ONLINE_SCALER, _CHAMPION_TOPOLOGY_ID, _TOTAL_SYNAPTIC_UPDATES
+    _init_unlimited_brain()
+    try:
+        db = get_db()
+        doc = None
+        if db is not None:
+            doc = await db.neural_weights.find_one({"_id": "unlimited_neural_brain_v6"})
+        elif memory_neural_weights.get("weights_b64"):
+            doc = memory_neural_weights
+        if doc and doc.get("weights_b64"):
+            state = pickle.loads(base64.b64decode(doc["weights_b64"].encode("ascii")))
+            _ONLINE_MLP = state["online_mlp"]
+            _CHAMPION_MLP = state["champion_mlp"]
+            _ONLINE_SCALER = state["online_scaler"]
+            _CHAMPION_TOPOLOGY_ID = state.get("champion_id", _CHAMPION_TOPOLOGY_ID)
+            _TOTAL_SYNAPTIC_UPDATES = int(state.get("updates", 0))
+            return True
+    except Exception as exc:
+        print(f"[NN] Aviso cargando pesos previos: {exc}")
+    return False
+
+
+async def online_synaptic_step(trade_doc: Dict[str, Any]) -> Dict[str, Any]:
+    global _TOTAL_SYNAPTIC_UPDATES
+    online_mlp, _, _, scaler = _init_unlimited_brain()
+    net_pnl = compute_realistic_net_pnl(trade_doc)
+    sym = str(trade_doc.get("symbol", "UNKNOWN"))
+    pat = str(trade_doc.get("pattern", "SMC_SETUP"))
+    _KNOWN_SYMBOLS.add(sym)
+    _KNOWN_PATTERNS.add(pat)
+
+    vec = build_unlimited_feature_vector(
+        symbol=sym,
+        pattern=pat,
+        session=str(trade_doc.get("session", "NEW_YORK")),
+        momentum=float(trade_doc.get("momentum", 0.0)),
+        volatility=float(trade_doc.get("volatility", 0.006)),
+        rsi_proxy=float(trade_doc.get("rsi_proxy", 50.0)),
+        structure_score=float(trade_doc.get("structure_score", 0.7)),
+        hour_utc=int(trade_doc.get("hour_utc", 14)),
+        spread_ratio=float(trade_doc.get("spread_ratio", 0.003)),
+        rr_ratio=float(trade_doc.get("rr_ratio", 2.0)),
+    )
+    scaler.partial_fit(vec)
+    vec_scaled = scaler.transform(vec)
+
+    new_elo = get_asset_elo_safe(sym)
+    if net_pnl != 0.0:
+        is_win = net_pnl > 0
+        label = 1 if is_win else 0
+        repeats = 2 if (trade_doc.get("environment") or "").upper() == "LIVE" else 1
+        for _ in range(repeats):
+            online_mlp.partial_fit(vec_scaled, np.array([label], dtype=int))
+            _TOTAL_SYNAPTIC_UPDATES += 1
+        new_elo = update_asset_elo(sym, is_win=is_win, expected_prob=float(trade_doc.get("ml_probability", 60.0)) / 100.0)
+
+    rl_agent = get_rl_agent()
+    rl_metrics = rl_agent.record_experience_and_learn(
+        state=vec_scaled,
+        action_id=int(trade_doc.get("rl_action_id", 2)),
+        pnl_usd=net_pnl,
+        stake_usd=float(trade_doc.get("amount_usd", 10.0)),
+        mae_usd=float(trade_doc.get("mae_usd", 0.0)),
+        rr_ratio=float(trade_doc.get("rr_ratio", 2.0)),
+    )
+    rl_metrics["updated_elo"] = new_elo
+    return rl_metrics
+
+
+def get_asset_elo_safe(sym: str) -> float:
+    from app.agents.polymathematical_engine import get_asset_elo
+    return get_asset_elo(sym)
 
 
 def predict_ensemble_probability(
@@ -61,19 +258,37 @@ def predict_ensemble_probability(
     structure_score: float,
     hour_utc: int,
     spread_ratio: float,
-) -> Dict[str, float]:
-    rf, mlp, scaler = _bootstrap_models()
-    hour_sin = math.sin(2.0 * math.pi * (hour_utc / 24.0))
-    feats = np.array([[momentum, volatility, rsi_proxy, structure_score, hour_sin, spread_ratio]], dtype=float)
+    symbol: str = "GENERIC",
+    pattern: str = "SMC_SETUP",
+    session: str = "NEW_YORK",
+    rr_ratio: float = 2.0,
+) -> Dict[str, Any]:
+    online_mlp, champion_mlp, rf_guard, scaler = _init_unlimited_brain()
+    vec = build_unlimited_feature_vector(
+        symbol=symbol,
+        pattern=pattern,
+        session=session,
+        momentum=momentum,
+        volatility=volatility,
+        rsi_proxy=rsi_proxy,
+        structure_score=structure_score,
+        hour_utc=hour_utc,
+        spread_ratio=spread_ratio,
+        rr_ratio=rr_ratio,
+    )
+    vec_scaled = scaler.transform(vec)
 
-    rf_prob = float(rf.predict_proba(feats)[0][1]) * 100.0
-    mlp_prob = float(mlp.predict_proba(scaler.transform(feats))[0][1]) * 100.0
-    ensemble = 0.55 * rf_prob + 0.45 * mlp_prob
+    online_prob = float(online_mlp.predict_proba(vec_scaled)[0][1]) * 100.0
+    champ_prob = float(champion_mlp.predict_proba(vec_scaled)[0][1]) * 100.0
+    rf_prob = float(rf_guard.predict_proba(vec)[0][1]) * 100.0
+    ensemble = 0.45 * online_prob + 0.35 * champ_prob + 0.20 * rf_prob
 
     return {
-        "rf_probability": round(float(np.clip(rf_prob, 25.0, 96.0)), 1),
-        "mlp_probability": round(float(np.clip(mlp_prob, 25.0, 96.0)), 1),
-        "ml_probability": round(float(np.clip(ensemble, 30.0, 95.0)), 1),
+        "state_vector_scaled": vec_scaled,
+        "online_nn_probability": round(float(np.clip(online_prob, 20.0, 97.0)), 1),
+        "mlp_probability": round(float(np.clip(champ_prob, 20.0, 97.0)), 1),
+        "rf_probability": round(float(np.clip(rf_prob, 20.0, 97.0)), 1),
+        "ml_probability": round(float(np.clip(ensemble, 25.0, 96.5)), 1),
     }
 
 
@@ -91,15 +306,20 @@ def simulate_paper_outcome(
     ml_probability: float,
     rr_ratio: float,
     amount_usd: float,
+    sl_atr_multiplier: float = 1.8,
     exploration_mode: bool = False,
 ) -> Dict[str, Any]:
     rng = np.random.default_rng()
-    win_prob = np.clip((ml_probability / 100.0) * (0.88 if exploration_mode else 0.96), 0.25, 0.85)
+    sl_cushion_factor = float(np.clip(0.88 + (sl_atr_multiplier - 1.1) * 0.07, 0.88, 1.04))
+    rr_difficulty = float(np.clip(1.12 - (rr_ratio - 1.3) * 0.09, 0.80, 1.10))
+    base_prob = (ml_probability / 100.0) * sl_cushion_factor * rr_difficulty
+    win_prob = float(np.clip(base_prob * (0.90 if exploration_mode else 0.98), 0.24, 0.86))
+
     is_win = bool(rng.random() < win_prob)
     risk_usd = round(max(1.0, amount_usd * 0.10), 2)
     gross_pnl = round(risk_usd * rr_ratio, 2) if is_win else -risk_usd
     net_pnl = round(gross_pnl - (amount_usd * 0.0012), 2)
-    mae_usd = round(float(rng.uniform(0.15, 0.85)) * risk_usd, 2)
+    mae_usd = round(float(rng.uniform(0.12, 0.88)) * risk_usd, 2)
     return {
         "outcome": "WIN" if net_pnl > 0 else "LOSS",
         "gross_pnl_usd": gross_pnl,
@@ -108,26 +328,29 @@ def simulate_paper_outcome(
     }
 
 
-async def _fetch_all_labeled_trades() -> List[Dict[str, Any]]:
+async def _stream_all_labeled_trades() -> List[Dict[str, Any]]:
     db = get_db()
     if db is not None:
         docs: List[Dict[str, Any]] = []
-        async for doc in db.trades.find().sort("created_at", 1).limit(2000):
+        cursor = db.trades.find().sort("created_at", 1).batch_size(500)
+        async for doc in cursor:
             docs.append(doc)
         return docs
-    return list(memory_trades)
+    return list(reversed(memory_trades))
 
 
 async def retrain_from_paper_and_live() -> Dict[str, Any]:
-    global _RF_MODEL, _MLP_MODEL, _SCALER, _PROMOTED_MAP, _LAST_TRAINING_SUMMARY
+    global _CHAMPION_MLP, _RF_GUARD, _CHAMPION_TOPOLOGY_ID, _PROMOTED_MAP, _LAST_TRAINING_SUMMARY
+    online_mlp, champion_mlp, rf_guard, scaler = _init_unlimited_brain()
+    rl_agent = get_rl_agent()
     now = datetime.now(timezone.utc)
-    trades = await _fetch_all_labeled_trades()
+    trades = await _stream_all_labeled_trades()
 
     closed = [t for t in trades if t.get("outcome") in ("WIN", "LOSS") or float(t.get("pnl_usd", 0.0) or 0.0) != 0.0]
     paper_count = sum(1 for t in closed if (t.get("environment") or "PAPER").upper() == "PAPER")
     live_count = sum(1 for t in closed if (t.get("environment") or "PAPER").upper() == "LIVE")
 
-    x_rows: List[List[float]] = []
+    x_rows: List[np.ndarray] = []
     y_rows: List[int] = []
     weights: List[float] = []
 
@@ -142,40 +365,90 @@ async def retrain_from_paper_and_live() -> Dict[str, Any]:
             age_days = 1.0
 
         decay_weight = math.pow(0.5, age_days / max(1.0, TIME_DECAY_HALF_LIFE_DAYS))
-        env_mult = 1.25 if (t.get("environment") or "").upper() == "LIVE" else 1.0
-        hour_utc = int(t.get("hour_utc", 14))
-        hour_sin = math.sin(2.0 * math.pi * (hour_utc / 24.0))
+        env_mult = 1.30 if (t.get("environment") or "").upper() == "LIVE" else 1.0
+        sym = str(t.get("symbol", "UNKNOWN"))
+        pat = str(t.get("pattern", "SMC_SETUP"))
+        _KNOWN_SYMBOLS.add(sym)
+        _KNOWN_PATTERNS.add(pat)
 
-        x_rows.append([
-            float(t.get("momentum", 0.001)),
-            float(t.get("volatility", 0.006)),
-            float(t.get("rsi_proxy", 52.0)),
-            float(t.get("structure_score", 0.7)),
-            hour_sin,
-            float(t.get("spread_ratio", 0.003)),
-        ])
+        vec = build_unlimited_feature_vector(
+            symbol=sym,
+            pattern=pat,
+            session=str(t.get("session", "NEW_YORK")),
+            momentum=float(t.get("momentum", 0.001)),
+            volatility=float(t.get("volatility", 0.006)),
+            rsi_proxy=float(t.get("rsi_proxy", 52.0)),
+            structure_score=float(t.get("structure_score", 0.7)),
+            hour_utc=int(t.get("hour_utc", 14)),
+            spread_ratio=float(t.get("spread_ratio", 0.003)),
+            rr_ratio=float(t.get("rr_ratio", 2.0)),
+        )[0]
+        x_rows.append(vec)
         y_rows.append(label)
         weights.append(decay_weight * env_mult)
 
-    if len(x_rows) >= 12 and len(set(y_rows)) == 2:
+    best_val_acc = 0.0
+    champion_desc = f"{_CHAMPION_TOPOLOGY_ID} {champion_mlp.hidden_layer_sizes}"
+
+    if len(x_rows) >= 16 and len(set(y_rows)) == 2:
         x_arr = np.array(x_rows, dtype=float)
         y_arr = np.array(y_rows, dtype=int)
         w_arr = np.array(weights, dtype=float)
 
-        scaler = StandardScaler()
-        x_scaled = scaler.fit_transform(x_arr)
+        for start in range(0, len(x_arr), 256):
+            batch_x = x_arr[start:start + 256]
+            batch_y = y_arr[start:start + 256]
+            scaler.partial_fit(batch_x)
+            online_mlp.partial_fit(scaler.transform(batch_x), batch_y)
 
-        rf = RandomForestClassifier(n_estimators=100, max_depth=8, random_state=42)
-        rf.fit(x_arr, y_arr, sample_weight=w_arr)
+        x_scaled = scaler.transform(x_arr)
+        split = max(12, int(len(x_arr) * 0.8))
+        x_tr, y_tr = x_scaled[:split], y_arr[:split]
+        x_va, y_va = x_scaled[split:], y_arr[split:]
+        if len(set(y_tr)) < 2:
+            x_tr, y_tr = x_scaled, y_arr
+            x_va, y_va = x_scaled, y_arr
 
-        mlp = MLPClassifier(hidden_layer_sizes=(32, 16), max_iter=400, random_state=42)
-        mlp.fit(x_scaled, y_arr)
+        best_model = champion_mlp
+        best_score = -1.0
+        for topo in CANDIDATE_TOPOLOGIES:
+            cand = MLPClassifier(
+                hidden_layer_sizes=topo["layers"],
+                activation=topo["activation"],
+                alpha=topo["alpha"],
+                max_iter=450,
+                early_stopping=len(x_tr) >= 40,
+                random_state=42,
+            )
+            cand.fit(x_tr, y_tr)
+            acc = float(cand.score(x_va, y_va)) if len(x_va) > 0 else float(cand.score(x_tr, y_tr))
+            if acc >= best_score:
+                best_score = acc
+                best_model = cand
+                _CHAMPION_TOPOLOGY_ID = topo["id"]
+                champion_desc = f"{topo['id']} {topo['layers']}"
 
-        _RF_MODEL, _MLP_MODEL, _SCALER = rf, mlp, scaler
-        model_label = "RandomForest + MLP Neural Network (Entrenado con PAPER+LIVE)"
-    else:
-        _bootstrap_models()
-        model_label = "RandomForest + MLP Neural Network (Bootstrap + Validacion Estadistica)"
+        best_model.fit(x_scaled, y_arr)
+        _CHAMPION_MLP = best_model
+        best_val_acc = round(best_score * 100.0, 1)
+
+        rf_new = RandomForestClassifier(n_estimators=120, max_depth=12, random_state=42)
+        rf_new.fit(x_arr, y_arr, sample_weight=w_arr)
+        _RF_GUARD = rf_new
+
+        for idx in range(max(0, len(closed) - 120), len(closed)):
+            t = closed[idx]
+            rl_agent.record_experience_and_learn(
+                state=x_scaled[idx],
+                action_id=int(t.get("rl_action_id", 2)),
+                pnl_usd=compute_realistic_net_pnl(t),
+                stake_usd=float(t.get("amount_usd", 10.0)),
+                mae_usd=float(t.get("mae_usd", 0.0)),
+                rr_ratio=float(t.get("rr_ratio", 2.0)),
+            )
+
+    await save_neural_weights_to_db()
+    await save_rl_weights_to_db()
 
     buckets: Dict[str, List[Dict[str, Any]]] = {}
     for t in closed:
@@ -207,7 +480,7 @@ async def retrain_from_paper_and_live() -> Dict[str, Any]:
 
         rr_scores: Dict[float, float] = {}
         for item, p in zip(items, pnls):
-            rr = float(item.get("rr_ratio", 2.0) or 2.0)
+            rr = round(float(item.get("rr_ratio", 2.0) or 2.0), 1)
             rr_scores[rr] = rr_scores.get(rr, 0.0) + p
         best_rr = max(rr_scores.items(), key=lambda kv: kv[1])[0] if rr_scores else 2.0
 
@@ -256,10 +529,16 @@ async def retrain_from_paper_and_live() -> Dict[str, Any]:
         "samples_used": len(x_rows),
         "paper_samples": paper_count,
         "live_samples": live_count,
+        "total_synaptic_updates": _TOTAL_SYNAPTIC_UPDATES,
+        "champion_topology": champion_desc,
+        "champion_val_accuracy_pct": best_val_acc,
+        "unique_symbols_learned": len(_KNOWN_SYMBOLS),
+        "unique_patterns_learned": len(_KNOWN_PATTERNS),
         "promoted_count": sum(1 for p in promoted_list if p["promoted_to_live"]),
         "drift_paused_count": sum(1 for p in promoted_list if p["drift_paused"]),
-        "model_type": model_label,
+        "model_type": "Apple Trader v6.4 · Polimatemático + Deep RL (DQN/Actor-Critic) + NN Sin Límites",
         "promotions": promoted_list,
+        "rl_summary": get_rl_summary(),
     }
     return _LAST_TRAINING_SUMMARY
 
@@ -303,4 +582,6 @@ def check_live_promotion_gate(symbol: str, pattern: str, hour_utc: int, strict_g
 
 
 def get_training_summary() -> Dict[str, Any]:
-    return _LAST_TRAINING_SUMMARY
+    summary = dict(_LAST_TRAINING_SUMMARY)
+    summary["rl_summary"] = get_rl_summary()
+    return summary

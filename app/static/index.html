@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#090d16" />
   <link rel="manifest" href="/manifest.json" />
-  <title>Apple Trader v3 · Puente PAPER -> LIVE</title>
+  <title>Apple Trader v6.4 &middot; Polimatemático & Deep RL</title>
   <style>
     :root {
       --bg: #090d16;
@@ -27,7 +27,7 @@
       color: var(--text);
       padding-bottom: 48px;
     }
-    .wrap { max-width: 980px; margin: 0 auto; padding: 16px; }
+    .wrap { max-width: 1040px; margin: 0 auto; padding: 16px; }
     .top {
       display: flex; justify-content: space-between; align-items: center; gap: 12px;
       padding: 14px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 16px;
@@ -40,19 +40,19 @@
     }
     .pill.ok { background: rgba(34,197,94,0.14); color: var(--ok); border-color: rgba(34,197,94,0.3); }
     .pill.warn { background: rgba(245,158,11,0.14); color: var(--warn); border-color: rgba(245,158,11,0.3); }
-    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-top: 14px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; margin-top: 14px; }
     .card {
       background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-top: 14px;
     }
     .metric-label { font-size: 0.78rem; color: var(--muted); }
-    .metric-val { font-size: 1.3rem; font-weight: 700; margin-top: 6px; }
+    .metric-val { font-size: 1.25rem; font-weight: 700; margin-top: 6px; }
     .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
     .tab-btn {
       padding: 9px 14px; border-radius: 10px; border: 1px solid var(--border);
       background: var(--card-2); color: var(--text); cursor: pointer; font-weight: 600; font-size: 0.86rem;
     }
     .tab-btn.active { background: var(--accent); color: #06101d; border-color: transparent; }
-    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 10px; margin-top: 10px; }
+    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; margin-top: 10px; }
     input, select {
       width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
       background: var(--card-2); color: var(--text); font-size: 0.9rem;
@@ -81,14 +81,14 @@
   <div class="wrap">
     <div class="top">
       <div>
-        <div class="title">Apple Trader v3 · Puente PAPER &rarr; LIVE</div>
-        <div class="sub">Laboratorio Demo (RF + MLP + &epsilon;-Greedy) &rarr; Promoción Estadística a Real</div>
+        <div class="title">Apple Trader v6.4 &middot; Polimatemático + Deep RL</div>
+        <div class="sub">Trailing Profit Lock (80% Trinquete) + Sizing % Equity Real + U. Distrital / MIT / NASA / Empresas</div>
       </div>
       <div id="connBadge" class="pill">SIN CONEXIÓN</div>
     </div>
 
     <div class="card" id="authCard">
-      <strong>Acceso y Seguridad (API Key · PIN · Face ID / Recuperación)</strong>
+      <strong>Acceso y Seguridad (API Key &middot; PIN &middot; Face ID / Recuperación)</strong>
       <p class="muted">Conecta tu servidor Python en Render. La interfaz inicia limpia sin datos ficticios.</p>
       <div class="row">
         <input id="apiKeyInput" type="password" placeholder="X-API-Key del servidor" />
@@ -102,16 +102,16 @@
 
     <div class="grid-4">
       <div class="card" style="margin-top:0;">
-        <div class="metric-label">PnL LIVE Hoy (Meta $5.00)</div>
-        <div class="metric-val" id="mLivePnl">$0.00</div>
+        <div class="metric-label">PnL LIVE / Piso Asegurado</div>
+        <div class="metric-val" id="mLivePnl">$0.00 / $0.00</div>
       </div>
       <div class="card" style="margin-top:0;">
-        <div class="metric-label">PnL PAPER Lab Hoy</div>
-        <div class="metric-val" id="mPaperPnl">$0.00</div>
+        <div class="metric-label">Equity Real Referencia</div>
+        <div class="metric-val" id="mEquity">$0.00</div>
       </div>
       <div class="card" style="margin-top:0;">
-        <div class="metric-label">Patrones Promovidos a LIVE</div>
-        <div class="metric-val" id="mPromoted">0</div>
+        <div class="metric-label">Episodios Deep RL</div>
+        <div class="metric-val" id="mRlSteps">0</div>
       </div>
       <div class="card" style="margin-top:0;">
         <div class="metric-label">Auto-Trade Scheduler</div>
@@ -121,46 +121,53 @@
 
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('operar', this)">Operar & Órdenes</button>
+      <button class="tab-btn" onclick="switchTab('rl', this)">Política Deep RL & Polimatemática</button>
       <button class="tab-btn" onclick="switchTab('puente', this)">Puente PAPER &rarr; LIVE</button>
       <button class="tab-btn" onclick="switchTab('cuentas', this)">Cuentas (Fernet)</button>
-      <button class="tab-btn" onclick="switchTab('brokers', this)">Catálogo Brókers</button>
+      <button class="tab-btn" onclick="switchTab('brokers', this)">Empresas & Brókers</button>
       <button class="tab-btn" onclick="switchTab('historial', this)">Historial</button>
     </div>
 
     <div id="tab-operar" class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <strong>Ejecución Directa por API</strong>
+        <strong>Ejecución Controlada con Sizing % Equity + Trailing Profit Lock</strong>
         <button class="secondary" onclick="toggleAutoTrade()">Alternar Auto-Trade</button>
       </div>
       <div class="row">
         <select id="execAccountSelect"></select>
-        <input id="execSymbol" type="text" placeholder="Símbolo (ej. AAPL, BTC/USD, XAU_USD)" value="AAPL" />
+        <input id="execSymbol" type="text" placeholder="Activo (ej. AAPL, NVDA, QQQ, BTC/USD)" value="AAPL" />
         <select id="execSide">
           <option value="BUY">BUY</option>
           <option value="SELL">SELL</option>
         </select>
-        <select id="execRR">
-          <option value="1.5">R:B 1 : 1.5</option>
-          <option value="2.0" selected>R:B 1 : 2.0</option>
-          <option value="2.5">R:B 1 : 2.5</option>
+        <select id="execSizingMode">
+          <option value="rl" selected>Sizing % Real + SL/TP Deep RL</option>
+          <option value="manual">Monto Manual USD</option>
         </select>
-        <input id="execAmount" type="number" step="0.01" placeholder="Monto USD" value="10" />
+        <input id="execAmount" type="number" step="0.01" placeholder="Monto Manual USD (opcional)" value="10" />
         <button class="primary" onclick="executeOrder()">Enviar Orden</button>
       </div>
       <div id="execResult" class="item hidden"></div>
     </div>
 
-    <div id="tab-puente" class="card hidden">
+    <div id="tab-rl" class="card hidden">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
         <div>
-          <strong>Aprendizaje Continuo: PAPER (Demo) &rarr; LIVE (Real)</strong>
-          <div class="muted">Reentrena RandomForest + MLP con Time Decay y promueve a LIVE solo patrones con PF &ge; 1.35.</div>
+          <strong>Cerebro Polimatemático + Deep RL (Dueling DQN + Actor-Critic)</strong>
+          <div class="muted">Kalman 1D (MIT) &middot; Hurst (MIPT) &middot; Lógica CNF / AFD (U. Distrital) &middot; FDIR (NASA) &middot; ELO (Nintendo) &middot; Trailing Profit Lock.</div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="secondary" onclick="runPaperBatch()">Entrenar con 20 Ciclos PAPER</button>
-          <button class="primary" onclick="retrainModel()">Reentrenar ML Ahora</button>
+          <input id="batchCyclesInput" type="number" min="1" max="500" value="30" style="width:95px;" title="Episodios PAPER" />
+          <button class="secondary" onclick="runPaperBatch()">Entrenar RL (PAPER)</button>
+          <button class="primary" onclick="retrainModel()">Consolidar Política</button>
         </div>
       </div>
+      <div id="rlSummaryBox" class="item muted">Sin episodios RL ejecutados aún.</div>
+      <div id="assetPoliciesList"></div>
+    </div>
+
+    <div id="tab-puente" class="card hidden">
+      <strong>Puente Estadístico PAPER (Demo) &rarr; LIVE (Real)</strong>
       <div id="mlSummaryBox" class="item muted">Sin ciclos ejecutados aún.</div>
       <div id="promotionsList"></div>
     </div>
@@ -170,25 +177,26 @@
       <div class="row">
         <select id="accBrokerSelect"></select>
         <select id="accEnv">
-          <option value="PAPER">PAPER (Demo / Laboratorio ML)</option>
+          <option value="PAPER">PAPER (Demo / Laboratorio Deep RL)</option>
           <option value="LIVE">LIVE (Real / Solo Patrones Promovidos)</option>
         </select>
         <input id="accId" type="text" placeholder="Account ID (opcional)" />
+        <input id="accEquity" type="number" step="10" placeholder="Balance Base USD (ej. 1000)" value="1000" />
         <input id="accKey" type="password" placeholder="API Key" />
         <input id="accSecret" type="password" placeholder="API Secret / Token" />
-        <input id="accSymbols" type="text" placeholder="Activos (ej. AAPL,NVDA,BTC/USD)" />
+        <input id="accSymbols" type="text" placeholder="Activos (ej. AAPL,NVDA,MSFT,QQQ,BTC/USD)" />
         <button class="primary" onclick="addAccount()">Guardar Cuenta</button>
       </div>
       <div id="accountsList"></div>
     </div>
 
     <div id="tab-brokers" class="card hidden">
-      <strong>Brókers y Activos Soportados por API</strong>
+      <strong>Empresas, Índices y Brókers Soportados por API</strong>
       <div id="brokersList"></div>
     </div>
 
     <div id="tab-historial" class="card hidden">
-      <strong>Historial Separado (PAPER Lab vs LIVE Real)</strong>
+      <strong>Historial con Decisiones RL + Métricas Polimatemáticas</strong>
       <div id="tradesList"></div>
     </div>
   </div>
@@ -221,7 +229,7 @@
         await navigator.credentials.create({
           publicKey: {
             challenge,
-            rp: { name: "Apple Trader v3" },
+            rp: { name: "Apple Trader v6.4" },
             user: { id: new Uint8Array(16), name: "trader@appletrader.local", displayName: "Apple Trader" },
             pubKeyCredParams: [{ type: "public-key", alg: -7 }]
           }
@@ -269,31 +277,51 @@
       document.getElementById("brokersList").innerHTML = brokers.map(b => {
         const assetsHtml = (b.assets || []).map(a => `<li><strong>${a.symbol}</strong> (${a.name}) — ${a.note}</li>`).join("");
         return `<div class="item">
-          <div><strong>${b.name}</strong> · <span class="muted">${b.category}</span></div>
+          <div><strong>${b.name}</strong> &middot; <span class="muted">${b.category}</span></div>
           <p class="muted">${b.description}</p>
           <ul>${assetsHtml}</ul>
-          <div><a href="${b.portal_url}" target="_blank" rel="noopener">Portal API</a> · <a href="${b.website_url}" target="_blank" rel="noopener">Sitio Web</a></div>
+          <div><a href="${b.portal_url}" target="_blank" rel="noopener">Portal API</a> &middot; <a href="${b.website_url}" target="_blank" rel="noopener">Sitio Web</a></div>
         </div>`;
       }).join("");
     }
 
-    function renderMlSummary(summary) {
+    function renderMlAndRl(summary, rlSummary) {
+      const rl = rlSummary || (summary && summary.rl_summary) || {};
+      document.getElementById("mRlSteps").textContent = rl.rl_training_steps ?? 0;
+
+      document.getElementById("rlSummaryBox").innerHTML = `
+        <strong>Algoritmo RL:</strong> ${rl.algorithm || "Dueling DQN + Actor-Critic (A2C)"}<br/>
+        <span class="muted">Episodios: ${rl.rl_training_steps || 0} &middot; Replay Buffer: ${rl.replay_buffer_size || 0} &middot; Recompensa Sortino: ${Number(rl.cumulative_risk_reward || 0).toFixed(2)} &middot; Ventaja TD: ${rl.avg_td_advantage || 0}</span>
+      `;
+
+      const policies = rl.asset_policies || [];
+      document.getElementById("assetPoliciesList").innerHTML = policies.length
+        ? policies.map(pol => `
+          <div class="item">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <strong>${pol.symbol}</strong>
+              <span class="pill ok">${pol.last_action} &middot; $${Number(pol.recommended_stake_usd || 0).toFixed(2)} USD</span>
+            </div>
+            <div class="muted">Equity Ref: $${Number(pol.account_equity_usd || 0).toFixed(2)} &middot; SL Dinámico: <strong>${pol.sl_atr_multiplier}x ATR</strong> &middot; TP Óptimo: <strong>R:B 1:${pol.optimal_rr_ratio}</strong> &middot; Valor V(s): ${pol.state_value_v}</div>
+          </div>
+        `).join("")
+        : `<div class="item muted">Ejecuta un lote en PAPER o una orden para ver la política aprendida por activo.</div>`;
+
       if (!summary) return;
-      document.getElementById("mPromoted").textContent = summary.promoted_count ?? 0;
       document.getElementById("mlSummaryBox").innerHTML = `
-        <strong>Modelo activo:</strong> ${summary.model_type || "RF + MLP"}<br/>
-        <span class="muted">Muestras PAPER: ${summary.paper_samples || 0} · Muestras LIVE: ${summary.live_samples || 0} · Patrones promovidos a LIVE: ${summary.promoted_count || 0} · Pausados por Drift: ${summary.drift_paused_count || 0}</span>
+        <strong>Topología Campeona:</strong> ${summary.champion_topology || "NN-DEEP-3L"} (Val Acc: ${summary.champion_val_accuracy_pct || 0}%)<br/>
+        <span class="muted">Muestras: ${summary.samples_used || 0} (PAPER: ${summary.paper_samples || 0} &middot; LIVE: ${summary.live_samples || 0}) &middot; Activos aprendidos: ${summary.unique_symbols_learned || 0} &middot; Promovidos a LIVE: ${summary.promoted_count || 0}</span>
       `;
       const promos = summary.promotions || [];
       document.getElementById("promotionsList").innerHTML = promos.map(p => `
         <div class="item">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <strong>${p.symbol} · ${p.pattern}</strong>
+            <strong>${p.symbol} &middot; ${p.pattern}</strong>
             <span class="pill ${p.promoted_to_live ? 'ok' : (p.drift_paused ? 'warn' : '')}">
-              ${p.promoted_to_live ? 'PROMOVIDO A LIVE' : (p.drift_paused ? 'PAUSADO DRIFT' : 'EN ENTRENAMIENTO PAPER')}
+              ${p.promoted_to_live ? 'PROMOVIDO A LIVE' : (p.drift_paused ? 'PAUSADO DRIFT' : 'APRENDIENDO EN PAPER')}
             </span>
           </div>
-          <div class="muted">Muestras PAPER: ${p.paper_samples} · Win Rate: ${p.win_rate_pct}% (Últ. 15: ${p.recent_15_win_rate_pct}%) · Profit Factor: ${p.profit_factor} · Mejor R:B 1:${p.best_rr_ratio}</div>
+          <div class="muted">Muestras PAPER: ${p.paper_samples} &middot; Win Rate: ${p.win_rate_pct}% &middot; Profit Factor: ${p.profit_factor} &middot; Mejor R:B 1:${p.best_rr_ratio}</div>
         </div>
       `).join("");
     }
@@ -304,11 +332,12 @@
         const st = await apiFetch("/api/v1/status");
         badge.textContent = "CONECTADO";
         badge.classList.add("ok");
-        document.getElementById("authMsg").textContent = "Sincronizado con Apple Trader v3.";
-        document.getElementById("mLivePnl").textContent = `$${Number(st.pnl.live_daily_pnl_usd || 0).toFixed(2)}`;
-        document.getElementById("mPaperPnl").textContent = `$${Number(st.pnl.paper_daily_pnl_usd || 0).toFixed(2)}`;
+        document.getElementById("authMsg").textContent = "Sincronizado con Apple Trader v6.4 (Trailing Profit Lock + Polimatemático).";
+        const pnl = st.pnl || {};
+        document.getElementById("mLivePnl").textContent = `$${Number(pnl.live_daily_pnl_usd || 0).toFixed(2)} / $${Number(pnl.locked_profit_floor_usd || 0).toFixed(2)}`;
+        document.getElementById("mEquity").textContent = `$${Number(st.reference_equity_usd || 0).toFixed(2)}`;
         document.getElementById("mAuto").textContent = st.auto_trade_enabled ? "ON" : "OFF";
-        renderMlSummary(st.ml_summary);
+        renderMlAndRl(st.ml_summary, st.rl_summary);
 
         const accData = await apiFetch("/api/v1/accounts");
         const accounts = accData.accounts || [];
@@ -319,22 +348,23 @@
         document.getElementById("accountsList").innerHTML = accounts.map(a => `
           <div class="item" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
             <div>
-              <strong>${a.broker_name}</strong> · <span class="pill ${a.environment === 'LIVE' ? 'ok' : ''}">${a.environment}</span>
-              <div class="muted">${a.environment === 'PAPER' ? 'Modo Laboratorio & Exploración ML' : 'Modo Real (Filtro Puente PAPER->LIVE activo)'} · Activos: ${(a.watch_symbols || []).join(", ")}</div>
+              <strong>${a.broker_name}</strong> &middot; <span class="pill ${a.environment === 'LIVE' ? 'ok' : ''}">${a.environment}</span>
+              <div class="muted">Balance Base: $${Number(a.custom_equity_usd || 0).toFixed(2)} USD &middot; Activos: ${(a.watch_symbols || []).join(", ")}</div>
             </div>
             <button class="danger" onclick="deleteAccount('${a._id}')">Eliminar</button>
           </div>
         `).join("");
 
-        const trData = await apiFetch("/api/v1/trades");
+        const trData = await apiFetch("/api/v1/trades?limit=100");
         const trades = trData.trades || [];
-        document.getElementById("tradesList").innerHTML = trades.map(t => `
-          <div class="item">
-            <div><span class="pill ${t.environment === 'LIVE' ? 'ok' : ''}">${t.environment}</span> <strong>${t.side} ${t.symbol}</strong> · ${t.broker_name} · <span class="muted">${t.outcome || t.status}</span></div>
-            <div class="muted">Monto: $${Number(t.amount_usd || 0).toFixed(2)} · R:B 1:${t.rr_ratio || 2} · PnL: $${Number(t.pnl_usd || 0).toFixed(2)} · Ensamble ML: ${t.ml_probability || 0}%</div>
+        document.getElementById("tradesList").innerHTML = trades.map(t => {
+          const poly = t.polymathematical || {};
+          return `<div class="item">
+            <div><span class="pill ${t.environment === 'LIVE' ? 'ok' : ''}">${t.environment}</span> <strong>${t.side} ${t.symbol}</strong> &middot; ${t.broker_name} &middot; <span class="muted">${t.outcome || t.status}</span></div>
+            <div class="muted">RL: <strong>${t.rl_action_name || 'STANDARD_1.0X'}</strong> ($${Number(t.amount_usd || 0).toFixed(2)} | Riesgo ${t.risk_pct_applied || 1}%) &middot; Hurst: ${poly.hurst_exponent ?? '-'} &middot; ELO: ${poly.asset_elo_rating ?? 1500} &middot; PnL: $${Number(t.pnl_usd || 0).toFixed(2)}</div>
             <div class="muted">${t.reason || ""}</div>
-          </div>
-        `).join("");
+          </div>`;
+        }).join("");
       } catch (e) {
         badge.textContent = "SIN CONEXIÓN";
         badge.classList.remove("ok");
@@ -348,6 +378,7 @@
         broker_id: document.getElementById("accBrokerSelect").value,
         environment: env,
         account_id: document.getElementById("accId").value.trim(),
+        custom_equity_usd: parseFloat(document.getElementById("accEquity").value || "1000"),
         api_key: document.getElementById("accKey").value.trim(),
         api_secret: document.getElementById("accSecret").value.trim(),
         watch_symbols: document.getElementById("accSymbols").value.split(",").map(s => s.trim()).filter(Boolean),
@@ -366,18 +397,19 @@
     }
 
     async function executeOrder() {
+      const useRl = document.getElementById("execSizingMode").value === "rl";
       const payload = {
         account_id_ref: document.getElementById("execAccountSelect").value || null,
         symbol: document.getElementById("execSymbol").value.trim(),
         side: document.getElementById("execSide").value,
-        rr_ratio: parseFloat(document.getElementById("execRR").value || "2.0"),
-        amount_usd: parseFloat(document.getElementById("execAmount").value || "10"),
+        use_rl_sizing: useRl,
+        amount_usd: useRl ? null : parseFloat(document.getElementById("execAmount").value || "10"),
       };
       const box = document.getElementById("execResult");
       try {
         const res = await apiFetch("/api/v1/trade/execute", { method: "POST", body: JSON.stringify(payload) });
         box.classList.remove("hidden");
-        box.innerHTML = `<strong>Orden [${res.trade.environment}]:</strong> ${res.execution.side} ${res.execution.symbol} · PnL: $${res.trade.pnl_usd} · ML: ${res.ai.ml_probability}%<div class="muted">${res.ai.reason}</div>`;
+        box.innerHTML = `<strong>Orden [${res.trade.environment}]:</strong> ${res.execution.side} ${res.execution.symbol} &middot; RL: ${res.trade.rl_action_name} ($${res.trade.amount_usd} | Riesgo ${res.trade.risk_pct_applied}%) &middot; SL: ${res.trade.stop_loss_price} &middot; TP: ${res.trade.take_profit_price} &middot; PnL: $${res.trade.pnl_usd}<div class="muted">${res.ai.reason}</div>`;
         await refreshAll();
       } catch (e) {
         box.classList.remove("hidden");
@@ -387,16 +419,17 @@
 
     async function retrainModel() {
       const res = await apiFetch("/api/v1/ml/retrain", { method: "POST" });
-      renderMlSummary(res.summary);
+      renderMlAndRl(res.summary, res.rl_summary);
       await refreshAll();
     }
 
     async function runPaperBatch() {
+      const cycles = parseInt(document.getElementById("batchCyclesInput").value || "30", 10);
       const res = await apiFetch("/api/v1/paper/simulate-batch", {
         method: "POST",
-        body: JSON.stringify({ cycles: 20 })
+        body: JSON.stringify({ cycles })
       });
-      renderMlSummary(res.summary);
+      renderMlAndRl(res.summary, res.rl_summary);
       await refreshAll();
     }
 

@@ -13,18 +13,24 @@ from pydantic import BaseModel, Field
 from app.agents.ml_trainer import (
     check_live_promotion_gate,
     get_training_summary,
+    load_neural_weights_from_db,
+    online_synaptic_step,
     retrain_from_paper_and_live,
     simulate_paper_outcome,
 )
 from app.agents.risk_agent import get_daily_pnl_status
+from app.agents.rl_actor_critic import get_rl_summary, load_rl_weights_from_db
 from app.agents.smc_ml_agent import analyze_smc_structure, evaluate_signal_with_gemini
-from app.brokers.executor import execute_broker_order, fetch_market_candles
+from app.brokers.executor import execute_broker_order, fetch_account_equity, fetch_market_candles
 from app.config.crypto_vault import encrypt_secret
 from app.config.database import connect_db, get_db, memory_accounts, memory_trades
 from app.config.settings import (
     API_SECRET_KEY,
     AUTO_TRADE_ENABLED,
+    BASE_STAKE_USD,
+    DEFAULT_ACCOUNT_EQUITY_USD,
     LIVE_MIN_ML_PROB,
+    MAX_STAKE_USD,
     PAPER_EXPLORATION_EPSILON,
     PAPER_MIN_ML_PROB,
     RETRAIN_EVERY_N_TRADES,
@@ -33,7 +39,7 @@ from app.config.settings import (
 from app.data.brokers_catalog import BROKERS_CATALOG
 from app.services.notifier import log_trade_to_notion, send_discord_alert, send_telegram_alert
 
-app = FastAPI(title="Apple Trader v3 · Puente PAPER -> LIVE", version="3.0.0")
+app = FastAPI(title="Apple Trader v6.4 · Polimatemático + Deep RL + Trailing Profit Lock", version="6.4.0")
 static_dir = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 scheduler = AsyncIOScheduler()
@@ -53,6 +59,7 @@ class AccountCreate(BaseModel):
     api_key: str
     api_secret: str = ""
     account_id: str = ""
+    custom_equity_usd: float = DEFAULT_ACCOUNT_EQUITY_USD
     watch_symbols: List[str] = Field(default_factory=list)
     lab_mode: bool = True
     require_paper_promotion: bool = True
@@ -62,9 +69,10 @@ class TradeExecuteRequest(BaseModel):
     account_id_ref: Optional[str] = None
     symbol: str
     side: str = "BUY"
-    amount_usd: float = 10.0
+    amount_usd: Optional[float] = None
     pnl_usd: Optional[float] = None
-    rr_ratio: float = 2.0
+    rr_ratio: Optional[float] = None
+    use_rl_sizing: bool = True
 
 
 class BotControlRequest(BaseModel):
@@ -72,7 +80,7 @@ class BotControlRequest(BaseModel):
 
 
 class PaperLabBatchRequest(BaseModel):
-    cycles: int = 20
+    cycles: int = 30
 
 
 async def _load_accounts_raw() -> List[dict]:
@@ -94,6 +102,7 @@ def _sanitize_account(doc: dict) -> dict:
         "broker_name": doc.get("broker_name", ""),
         "environment": env,
         "account_id": doc.get("account_id", ""),
+        "custom_equity_usd": float(doc.get("custom_equity_usd") or DEFAULT_ACCOUNT_EQUITY_USD),
         "watch_symbols": doc.get("watch_symbols", []),
         "lab_mode": bool(doc.get("lab_mode", env == "PAPER")),
         "require_paper_promotion": bool(doc.get("require_paper_promotion", env == "LIVE")),
@@ -106,32 +115,55 @@ async def _run_order(
     account: dict,
     symbol: str,
     side: str,
-    amount_usd: float,
+    amount_usd: Optional[float] = None,
     pnl_usd: Optional[float] = None,
     smc_meta: Optional[dict] = None,
-    rr_ratio: float = 2.0,
+    rr_ratio: Optional[float] = None,
     exploration_mode: bool = False,
 ):
     global _trades_since_retrain
     env = (account.get("environment") or "PAPER").upper()
     meta = smc_meta or {}
+    rl_dec = meta.get("rl_decision") or {}
+    poly = meta.get("polymathematical") or {}
     ml_prob = float(meta.get("ml_probability", 65.0))
+
+    final_stake = float(amount_usd) if (amount_usd is not None and amount_usd > 0) else float(rl_dec.get("recommended_stake_usd", BASE_STAKE_USD))
+    final_stake = max(1.0, min(MAX_STAKE_USD, final_stake))
+    final_rr = float(rr_ratio) if (rr_ratio is not None and rr_ratio > 0) else float(rl_dec.get("optimal_rr_ratio", 2.0))
+    sl_atr_mult = float(rl_dec.get("sl_atr_multiplier", 1.8))
+    sl_price = rl_dec.get("stop_loss_price")
+    tp_price = rl_dec.get("take_profit_price")
 
     ai_eval = await evaluate_signal_with_gemini(
         account.get("broker_name", account.get("broker_id", "Broker")),
         symbol,
         side,
-        amount_usd,
+        final_stake,
         environment=env,
         smc_meta=meta,
     )
-    exec_res = await execute_broker_order(account, symbol, side, amount_usd, rr_ratio=rr_ratio)
+    exec_res = await execute_broker_order(
+        account,
+        symbol,
+        side,
+        final_stake,
+        rr_ratio=final_rr,
+        stop_loss_price=sl_price,
+        take_profit_price=tp_price,
+    )
 
     outcome_label = "OPEN"
     mae_usd = 0.0
     final_pnl = float(pnl_usd) if pnl_usd is not None else 0.0
     if env == "PAPER" and pnl_usd is None:
-        sim = simulate_paper_outcome(ml_prob, rr_ratio, amount_usd, exploration_mode=exploration_mode)
+        sim = simulate_paper_outcome(
+            ml_prob,
+            final_rr,
+            final_stake,
+            sl_atr_multiplier=sl_atr_mult,
+            exploration_mode=exploration_mode,
+        )
         final_pnl = sim["pnl_usd"]
         outcome_label = sim["outcome"]
         mae_usd = sim["mae_usd"]
@@ -148,13 +180,23 @@ async def _run_order(
         "exploration_mode": exploration_mode,
         "symbol": exec_res["symbol"],
         "side": exec_res["side"],
-        "amount_usd": float(exec_res["amount_usd"]),
-        "rr_ratio": float(rr_ratio),
+        "amount_usd": round(final_stake, 2),
+        "account_equity_usd": rl_dec.get("account_equity_usd", DEFAULT_ACCOUNT_EQUITY_USD),
+        "risk_pct_applied": rl_dec.get("risk_pct_applied", 1.0),
+        "rr_ratio": round(final_rr, 2),
+        "sl_atr_multiplier": round(sl_atr_mult, 2),
+        "stop_loss_price": sl_price,
+        "take_profit_price": tp_price,
+        "rl_action_id": int(rl_dec.get("action_id", 2)),
+        "rl_action_name": rl_dec.get("action_name", "STANDARD_1.0X"),
+        "rl_state_value_v": rl_dec.get("state_value_v", 0.0),
+        "polymathematical": poly,
         "pnl_usd": round(final_pnl, 2),
         "mae_usd": mae_usd,
         "outcome": outcome_label,
         "status": exec_res["status"],
         "ml_probability": ai_eval["ml_probability"],
+        "online_nn_probability": meta.get("online_nn_probability", ai_eval["ml_probability"]),
         "rf_probability": meta.get("rf_probability", ai_eval["ml_probability"]),
         "mlp_probability": meta.get("mlp_probability", ai_eval["ml_probability"]),
         "pattern": ai_eval.get("pattern", meta.get("pattern", "SMC")),
@@ -177,33 +219,39 @@ async def _run_order(
         trade_doc["_id"] = str(int(datetime.now(timezone.utc).timestamp() * 1000000))
         memory_trades.insert(0, trade_doc)
 
+    rl_step = await online_synaptic_step(trade_doc)
+    trade_doc["rl_reward"] = rl_step.get("reward", 0.0)
+
     _trades_since_retrain += 1
     if _trades_since_retrain >= RETRAIN_EVERY_N_TRADES:
         _trades_since_retrain = 0
         await retrain_from_paper_and_live()
 
     alert_msg = (
-        f"Apple Trader v3 [{env}] · {exec_res['side']} {exec_res['symbol']} ({account.get('broker_name')})
+        f"Apple Trader v6.4 [{env}] · {exec_res['side']} {exec_res['symbol']} ({account.get('broker_name')})
 "
-        f"Monto: ${exec_res['amount_usd']:.2f} | R:B 1:{rr_ratio} | ML: {ai_eval['ml_probability']}% | PnL: ${final_pnl:.2f}"
+        f"RL: {trade_doc['rl_action_name']} (${final_stake:.2f} | Riesgo {trade_doc['risk_pct_applied']}% | SL {sl_atr_mult}xATR | R:B 1:{final_rr}) | PnL: ${final_pnl:.2f}"
     )
     await send_telegram_alert(alert_msg)
     await send_discord_alert(alert_msg)
     await log_trade_to_notion(trade_doc)
 
     clean_trade = {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in trade_doc.items()}
-    return {"trade": clean_trade, "execution": exec_res, "ai": ai_eval}
+    return {"trade": clean_trade, "execution": exec_res, "ai": ai_eval, "rl_decision": rl_dec, "polymathematical": poly}
 
 
 async def autonomous_tick():
     global _auto_trade_runtime
     if not _auto_trade_runtime:
         return
-    pnl_status = await get_daily_pnl_status()
     accounts = await _load_accounts_raw()
 
     for acc in accounts:
         env = (acc.get("environment") or "PAPER").upper()
+        eq_info = await fetch_account_equity(acc)
+        equity_usd = float(eq_info["equity_usd"])
+        pnl_status = await get_daily_pnl_status(account_equity_usd=equity_usd)
+
         if env == "LIVE" and pnl_status["locked"]:
             continue
 
@@ -211,21 +259,37 @@ async def autonomous_tick():
         if not symbols:
             broker = next((b for b in BROKERS_CATALOG if b["id"] == acc.get("broker_id")), None)
             if broker and broker.get("assets"):
-                symbols = [broker["assets"][0]["symbol"]]
+                symbols = [a["symbol"] for a in broker["assets"]]
 
-        for sym in symbols[:3]:
+        scan_list = symbols if env == "PAPER" else symbols[:6]
+        for sym in scan_list:
+            explore = (env == "PAPER") and (random.random() < PAPER_EXPLORATION_EPSILON)
             df = await fetch_market_candles(acc.get("broker_id", ""), sym, env)
-            smc = analyze_smc_structure(df)
+            smc = analyze_smc_structure(
+                df,
+                symbol=sym,
+                environment=env,
+                account_equity_usd=equity_usd,
+                consecutive_losses=pnl_status.get("consecutive_losses", 0),
+                explore=explore,
+            )
             prob = float(smc["ml_probability"])
+            rl_dec = smc["rl_decision"]
 
             if env == "PAPER":
-                explore = random.random() < PAPER_EXPLORATION_EPSILON
-                if prob >= PAPER_MIN_ML_PROB or explore:
-                    rr_choice = random.choice([1.5, 2.0, 2.5])
-                    stake = 15.0 if prob >= 75.0 else 10.0
-                    await _run_order(acc, sym, smc["side"], stake, None, smc, rr_ratio=rr_choice, exploration_mode=explore)
+                if (prob >= PAPER_MIN_ML_PROB and rl_dec.get("should_execute", True)) or explore:
+                    await _run_order(
+                        acc,
+                        sym,
+                        smc["side"],
+                        amount_usd=None,
+                        pnl_usd=None,
+                        smc_meta=smc,
+                        rr_ratio=None,
+                        exploration_mode=explore,
+                    )
             else:
-                if prob < LIVE_MIN_ML_PROB:
+                if prob < LIVE_MIN_ML_PROB or not rl_dec.get("should_execute", True):
                     continue
                 gate = check_live_promotion_gate(
                     sym,
@@ -238,10 +302,10 @@ async def autonomous_tick():
                         acc,
                         sym,
                         smc["side"],
-                        10.0,
-                        None,
-                        smc,
-                        rr_ratio=float(gate.get("best_rr_ratio", 2.0)),
+                        amount_usd=None,
+                        pnl_usd=None,
+                        smc_meta=smc,
+                        rr_ratio=None,
                         exploration_mode=False,
                     )
 
@@ -249,10 +313,12 @@ async def autonomous_tick():
 @app.on_event("startup")
 async def on_startup():
     await connect_db()
+    await load_neural_weights_from_db()
+    await load_rl_weights_from_db()
     await retrain_from_paper_and_live()
     if not scheduler.running:
         scheduler.add_job(autonomous_tick, "interval", seconds=SCAN_INTERVAL_SECONDS, id="bot_loop", replace_existing=True)
-        scheduler.add_job(retrain_from_paper_and_live, "interval", minutes=30, id="ml_retrain_loop", replace_existing=True)
+        scheduler.add_job(retrain_from_paper_and_live, "interval", minutes=20, id="ml_retrain_loop", replace_existing=True)
         scheduler.start()
 
 
@@ -260,9 +326,9 @@ async def on_startup():
 async def health():
     return {
         "ok": True,
-        "version": "3.0.0",
-        "bridge": "PAPER_TO_LIVE_ACTIVE",
-        "stack": "Python FastAPI + RandomForest/MLP + Motor MongoDB + Fernet AES-256",
+        "version": "6.4.0",
+        "neural_mode": "POLYMATHEMATICAL_DEEP_RL_ACTOR_CRITIC_DQN",
+        "profit_protection": "TRAILING_PROFIT_LOCK_ACTIVE",
         "status": "ONLINE",
         "auto_trade_enabled": _auto_trade_runtime,
     }
@@ -271,8 +337,12 @@ async def health():
 @app.get("/api/v1/status")
 async def bot_status(x_api_key: Optional[str] = Header(default=None), key: Optional[str] = Query(default=None)):
     verify_key(x_api_key, key)
-    pnl_info = await get_daily_pnl_status()
     accounts = await _load_accounts_raw()
+    equity_ref = DEFAULT_ACCOUNT_EQUITY_USD
+    if accounts:
+        eq_info = await fetch_account_equity(accounts[0])
+        equity_ref = float(eq_info["equity_usd"])
+    pnl_info = await get_daily_pnl_status(account_equity_usd=equity_ref)
     paper_accs = sum(1 for a in accounts if (a.get("environment") or "PAPER").upper() == "PAPER")
     live_accs = sum(1 for a in accounts if (a.get("environment") or "PAPER").upper() == "LIVE")
     return {
@@ -281,8 +351,10 @@ async def bot_status(x_api_key: Optional[str] = Header(default=None), key: Optio
         "accounts_count": len(accounts),
         "paper_accounts": paper_accs,
         "live_accounts": live_accs,
+        "reference_equity_usd": equity_ref,
         "pnl": pnl_info,
         "ml_summary": get_training_summary(),
+        "rl_summary": get_rl_summary(),
     }
 
 
@@ -302,14 +374,14 @@ async def control_bot(
 @app.get("/api/v1/ml/insights")
 async def ml_insights(x_api_key: Optional[str] = Header(default=None), key: Optional[str] = Query(default=None)):
     verify_key(x_api_key, key)
-    return {"ok": True, "summary": get_training_summary()}
+    return {"ok": True, "summary": get_training_summary(), "rl_summary": get_rl_summary()}
 
 
 @app.post("/api/v1/ml/retrain")
 async def trigger_retrain(x_api_key: Optional[str] = Header(default=None), key: Optional[str] = Query(default=None)):
     verify_key(x_api_key, key)
     summary = await retrain_from_paper_and_live()
-    return {"ok": True, "summary": summary}
+    return {"ok": True, "summary": summary, "rl_summary": get_rl_summary()}
 
 
 @app.post("/api/v1/paper/simulate-batch")
@@ -324,18 +396,35 @@ async def simulate_paper_batch(
     if not paper_acc:
         raise HTTPException(status_code=400, detail="Registra primero una cuenta PAPER (Demo) en la pestaña Cuentas.")
 
-    symbols = paper_acc.get("watch_symbols") or ["AAPL", "NVDA", "BTC/USD"]
-    cycles = max(1, min(50, int(req.cycles)))
+    eq_info = await fetch_account_equity(paper_acc)
+    equity_usd = float(eq_info["equity_usd"])
+    symbols = paper_acc.get("watch_symbols") or ["AAPL", "NVDA", "MSFT", "QQQ", "BTC/USD", "XAU_USD"]
+    cycles = max(1, min(500, int(req.cycles)))
     for i in range(cycles):
         sym = symbols[i % len(symbols)]
+        explore = (i % 3 == 0)
         df = await fetch_market_candles(paper_acc.get("broker_id", ""), sym, "PAPER")
-        smc = analyze_smc_structure(df)
-        rr = [1.5, 2.0, 2.5][i % 3]
-        explore = (i % 5 == 0)
-        await _run_order(paper_acc, sym, smc["side"], 10.0, None, smc, rr_ratio=rr, exploration_mode=explore)
+        smc = analyze_smc_structure(
+            df,
+            symbol=sym,
+            environment="PAPER",
+            account_equity_usd=equity_usd,
+            consecutive_losses=0,
+            explore=explore,
+        )
+        await _run_order(
+            paper_acc,
+            sym,
+            smc["side"],
+            amount_usd=None,
+            pnl_usd=None,
+            smc_meta=smc,
+            rr_ratio=None,
+            exploration_mode=explore,
+        )
 
     summary = await retrain_from_paper_and_live()
-    return {"ok": True, "executed_cycles": cycles, "summary": summary}
+    return {"ok": True, "executed_cycles": cycles, "summary": summary, "rl_summary": get_rl_summary()}
 
 
 @app.get("/api/v1/brokers")
@@ -362,7 +451,7 @@ async def create_account(
         raise HTTPException(status_code=400, detail="Broker no encontrado en el catálogo.")
 
     env = payload.environment.upper()
-    symbols = payload.watch_symbols or [a["symbol"] for a in broker.get("assets", [])[:3]]
+    symbols = payload.watch_symbols or [a["symbol"] for a in broker.get("assets", [])]
     item = {
         "_id": str(int(datetime.now(timezone.utc).timestamp() * 1000)),
         "broker_id": broker["id"],
@@ -371,6 +460,7 @@ async def create_account(
         "api_key": encrypt_secret(payload.api_key.strip()),
         "api_secret": encrypt_secret(payload.api_secret.strip()),
         "account_id": payload.account_id.strip(),
+        "custom_equity_usd": float(payload.custom_equity_usd or DEFAULT_ACCOUNT_EQUITY_USD),
         "watch_symbols": symbols,
         "lab_mode": bool(payload.lab_mode) if env == "PAPER" else False,
         "require_paper_promotion": bool(payload.require_paper_promotion) if env == "LIVE" else False,
@@ -406,13 +496,17 @@ async def delete_account(
 
 
 @app.get("/api/v1/trades")
-async def get_trades(x_api_key: Optional[str] = Header(default=None), key: Optional[str] = Query(default=None)):
+async def get_trades(
+    limit: int = Query(default=100, ge=1, le=2000),
+    x_api_key: Optional[str] = Header(default=None),
+    key: Optional[str] = Query(default=None),
+):
     verify_key(x_api_key, key)
     pnl_info = await get_daily_pnl_status()
     database = get_db()
     if database is not None:
         docs = []
-        async for doc in database.trades.find().sort("created_at", -1).limit(50):
+        async for doc in database.trades.find().sort("created_at", -1).limit(limit):
             doc["_id"] = str(doc["_id"])
             if isinstance(doc.get("created_at"), datetime):
                 doc["created_at"] = doc["created_at"].isoformat()
@@ -420,7 +514,7 @@ async def get_trades(x_api_key: Optional[str] = Header(default=None), key: Optio
         return {"ok": True, "trades": docs, "pnl": pnl_info}
 
     clean_mem = []
-    for item in memory_trades[:50]:
+    for item in memory_trades[:limit]:
         copy_item = {k: (v.isoformat() if isinstance(v, datetime) else v) for k, v in item.items()}
         clean_mem.append(copy_item)
     return {"ok": True, "trades": clean_mem, "pnl": pnl_info}
@@ -433,33 +527,45 @@ async def execute_trade(
     key: Optional[str] = Query(default=None),
 ):
     verify_key(x_api_key, key)
-    pnl_info = await get_daily_pnl_status()
     accounts = await _load_accounts_raw()
     if not accounts:
         raise HTTPException(status_code=400, detail="Primero agrega una cuenta de broker en la pestaña Cuentas.")
 
     account = next((a for a in accounts if str(a.get("_id")) == str(req.account_id_ref)), accounts[0])
     env = (account.get("environment") or "PAPER").upper()
+    eq_info = await fetch_account_equity(account)
+    equity_usd = float(eq_info["equity_usd"])
+    pnl_info = await get_daily_pnl_status(account_equity_usd=equity_usd)
 
     if env == "LIVE" and pnl_info["locked"]:
-        raise HTTPException(status_code=403, detail=pnl_info["lock_reason"] or "Bloqueo diario LIVE activo.")
+        raise HTTPException(status_code=403, detail=pnl_info["lock_reason"] or "Candado diario LIVE activo.")
 
     df = await fetch_market_candles(account.get("broker_id", ""), req.symbol, env)
-    smc = analyze_smc_structure(df)
+    smc = analyze_smc_structure(
+        df,
+        symbol=req.symbol,
+        environment=env,
+        account_equity_usd=equity_usd,
+        consecutive_losses=pnl_info.get("consecutive_losses", 0),
+        explore=False,
+    )
 
     if env == "LIVE" and bool(account.get("require_paper_promotion", True)):
         gate = check_live_promotion_gate(req.symbol, smc["pattern"], smc["hour_utc"], strict_gate=True)
         if not gate["allowed"]:
             raise HTTPException(status_code=403, detail=gate["reason"])
 
+    manual_amount = None if req.use_rl_sizing else req.amount_usd
+    manual_rr = None if req.use_rl_sizing else req.rr_ratio
+
     result = await _run_order(
         account,
         req.symbol,
         req.side,
-        req.amount_usd,
-        req.pnl_usd,
+        amount_usd=manual_amount,
+        pnl_usd=req.pnl_usd,
         smc_meta=smc,
-        rr_ratio=req.rr_ratio,
+        rr_ratio=manual_rr,
         exploration_mode=(env == "PAPER"),
     )
     return {"ok": True, **result}

@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 from typing import Any, Dict
-from app.config.database import get_db, memory_daily_peak, memory_trades
+from app.config.database import get_db, memory_trades
 from app.config.settings import (
     DAILY_MAX_DRAWDOWN_PCT,
     DAILY_MAX_DRAWDOWN_USD,
@@ -8,17 +8,10 @@ from app.config.settings import (
     DEFAULT_ACCOUNT_EQUITY_USD,
     PROFIT_LOCK_RETENTION_RATIO,
 )
+from app.config.state_store import persist_daily_peak, restore_daily_peak
 
 
 async def get_daily_pnl_status(account_equity_usd: float = DEFAULT_ACCOUNT_EQUITY_USD) -> Dict[str, Any]:
-    """
-    Gestion de Riesgo con Candado Dinamico de Ganancias (Trailing Profit Lock / Trinquete):
-    - Antes de alcanzar DAILY_PROFIT_TARGET_USD ($5.00): el bot opera normalmente hacia la meta base.
-    - Al superar DAILY_PROFIT_TARGET_USD: NO se apaga; activa un piso movil que asegura el
-      PROFIT_LOCK_RETENTION_RATIO (80%) de la ganancia maxima del dia (peak_live_pnl).
-    - Si es un dia explosivo (ej. $500 o $10,000 USD), el piso sube automaticamente a $400 o $8,000 USD.
-    - Bloquea la sesion LIVE unicamente si el PnL retrocede al piso asegurado o toca el limite duro de perdida diaria.
-    """
     now = datetime.now(timezone.utc)
     day_key = now.strftime("%Y-%m-%d")
     day_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
@@ -75,15 +68,17 @@ async def get_daily_pnl_status(account_equity_usd: float = DEFAULT_ACCOUNT_EQUIT
                 paper_pnl += val
                 paper_trades += 1
 
-    prev_peak = float(memory_daily_peak.get(day_key, 0.0))
-    peak_live_pnl = max(peak_live_pnl, live_pnl, prev_peak)
-    memory_daily_peak[day_key] = peak_live_pnl
+    persisted_peak = await restore_daily_peak(day_key)
+    peak_live_pnl = max(peak_live_pnl, live_pnl, persisted_peak)
 
     equity = max(float(account_equity_usd), 50.0)
     dynamic_max_dd = max(abs(DAILY_MAX_DRAWDOWN_USD), round(equity * (DAILY_MAX_DRAWDOWN_PCT / 100.0), 2))
 
     trailing_lock_active = peak_live_pnl >= DAILY_PROFIT_TARGET_USD
     locked_profit_floor = round(peak_live_pnl * PROFIT_LOCK_RETENTION_RATIO, 2) if trailing_lock_active else 0.0
+
+    if peak_live_pnl > persisted_peak:
+        await persist_daily_peak(day_key, peak_live_pnl, locked_profit_floor)
 
     trailing_floor_hit = trailing_lock_active and (live_pnl <= locked_profit_floor)
     drawdown_hit = live_pnl <= -dynamic_max_dd

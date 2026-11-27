@@ -1,1 +1,1 @@
-"""Notifications, accounting ledger and logging services package."""
+"""Notifications, Telegram interactive webhook and Notion logging package."""

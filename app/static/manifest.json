@@ -1,7 +1,7 @@
 {
-  "name": "Apple Trader v6.4 · Polimatemático & Deep RL",
+  "name": "Apple Trader v6.6 · Zero-Loss Production",
   "short_name": "Apple Trader",
-  "description": "Bot cuantitativo multi-activo en Python con motor polimatemático, Deep RL (DQN + Actor-Critic), sizing porcentual real y Trailing Profit Lock.",
+  "description": "Bot cuantitativo multi-activo con persistencia total en MongoDB Atlas, Telegram Webhook, Gemini Multimodal CIO, Meta-ML y Deep RL.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#090d16",

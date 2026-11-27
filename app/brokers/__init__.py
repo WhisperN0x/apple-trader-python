@@ -1,1 +1,1 @@
-"""Broker connectors package."""
+"""Broker connectors and position reconciliation package."""

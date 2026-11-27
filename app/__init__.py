@@ -1,1 +1,1 @@
-"""Apple Trader v6.4 Python Backend Package."""
+"""Apple Trader v6.6 Python Backend Package."""

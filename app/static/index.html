@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#090d16" />
   <link rel="manifest" href="/manifest.json" />
-  <title>Apple Trader v6.4 &middot; Polimatemático & Deep RL</title>
+  <title>Apple Trader v6.6 &middot; Zero-Loss Production</title>
   <style>
     :root {
       --bg: #090d16;
@@ -55,7 +55,7 @@
     .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; margin-top: 10px; }
     input, select {
       width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--card-2); color: var(--text); font-size: 0.9rem;
+      background: var(--card-2); color: var(--text); font-size: 0.9rem; font-family: inherit;
     }
     button.primary {
       padding: 10px 14px; border-radius: 10px; border: 0; background: var(--accent);
@@ -81,15 +81,15 @@
   <div class="wrap">
     <div class="top">
       <div>
-        <div class="title">Apple Trader v6.4 &middot; Polimatemático + Deep RL</div>
-        <div class="sub">Trailing Profit Lock (80% Trinquete) + Sizing % Equity Real + U. Distrital / MIT / NASA / Empresas</div>
+        <div class="title">Apple Trader v6.6 &middot; Zero-Loss Production</div>
+        <div class="sub">Persistencia Total MongoDB Atlas + Telegram Webhook + Gemini Multimodal CIO + Meta-ML + Deep RL</div>
       </div>
       <div id="connBadge" class="pill">SIN CONEXIÓN</div>
     </div>
 
     <div class="card" id="authCard">
       <strong>Acceso y Seguridad (API Key &middot; PIN &middot; Face ID / Recuperación)</strong>
-      <p class="muted">Conecta tu servidor Python en Render. La interfaz inicia limpia sin datos ficticios.</p>
+      <p class="muted">Conecta tu servidor Python en Render. Todos los estados (ELO, Pico/Piso Profit Lock, Auto-Trade y Pesos IA) persisten ante reinicios.</p>
       <div class="row">
         <input id="apiKeyInput" type="password" placeholder="X-API-Key del servidor" />
         <input id="pinInput" type="password" placeholder="PIN local opcional" />
@@ -114,14 +114,15 @@
         <div class="metric-val" id="mRlSteps">0</div>
       </div>
       <div class="card" style="margin-top:0;">
-        <div class="metric-label">Auto-Trade Scheduler</div>
+        <div class="metric-label">Auto-Trade (Persistente)</div>
         <div class="metric-val" id="mAuto">OFF</div>
       </div>
     </div>
 
     <div class="tabs">
       <button class="tab-btn active" onclick="switchTab('operar', this)">Operar & Órdenes</button>
-      <button class="tab-btn" onclick="switchTab('rl', this)">Política Deep RL & Polimatemática</button>
+      <button class="tab-btn" onclick="switchTab('gemini', this)">Copiloto Gemini & Telegram</button>
+      <button class="tab-btn" onclick="switchTab('rl', this)">Meta-ML, Deep RL & ELO</button>
       <button class="tab-btn" onclick="switchTab('puente', this)">Puente PAPER &rarr; LIVE</button>
       <button class="tab-btn" onclick="switchTab('cuentas', this)">Cuentas (Fernet)</button>
       <button class="tab-btn" onclick="switchTab('brokers', this)">Empresas & Brókers</button>
@@ -130,7 +131,7 @@
 
     <div id="tab-operar" class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <strong>Ejecución Controlada con Sizing % Equity + Trailing Profit Lock</strong>
+        <strong>Ejecución Auditada por Gemini Vision + Debate Bull/Bear + Anti-Duplicados</strong>
         <button class="secondary" onclick="toggleAutoTrade()">Alternar Auto-Trade</button>
       </div>
       <div class="row">
@@ -150,19 +151,38 @@
       <div id="execResult" class="item hidden"></div>
     </div>
 
+    <div id="tab-gemini" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div>
+          <strong>Copiloto Conversacional Gemini + Webhook Bidireccional de Telegram</strong>
+          <div class="muted">Sincroniza Telegram para usar /estado, /pausar, /reanudar, /elo, /postmortem o conversar directo con Gemini.</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="secondary" onclick="setupTelegramWebhook()">Vincular Webhook Telegram</button>
+          <button class="secondary" onclick="runGeminiPostmortem()">Ejecutar Post-Mortem</button>
+        </div>
+      </div>
+      <div class="row">
+        <input id="geminiQuestionInput" type="text" placeholder="Ej. ¿Cómo está el piso asegurado hoy y qué activos lideran el ranking ELO?" />
+        <button class="primary" onclick="askGeminiCopilotUI()">Preguntar a Gemini</button>
+      </div>
+      <div id="geminiAnswerBox" class="item muted">Haz una consulta, ejecuta un Post-Mortem o vincula tu webhook de Telegram.</div>
+    </div>
+
     <div id="tab-rl" class="card hidden">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
         <div>
-          <strong>Cerebro Polimatemático + Deep RL (Dueling DQN + Actor-Critic)</strong>
-          <div class="muted">Kalman 1D (MIT) &middot; Hurst (MIPT) &middot; Lógica CNF / AFD (U. Distrital) &middot; FDIR (NASA) &middot; ELO (Nintendo) &middot; Trailing Profit Lock.</div>
+          <strong>Meta-Ensamble ML + Deep RL + Ranking ELO Persistido</strong>
+          <div class="muted">Todos los pesos sinápticos, políticas RL y puntajes ELO se guardan en MongoDB Atlas tras cada operación.</div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <input id="batchCyclesInput" type="number" min="1" max="500" value="30" style="width:95px;" title="Episodios PAPER" />
-          <button class="secondary" onclick="runPaperBatch()">Entrenar RL (PAPER)</button>
-          <button class="primary" onclick="retrainModel()">Consolidar Política</button>
+          <button class="secondary" onclick="runPaperBatch()">Entrenar RL & ML (PAPER)</button>
+          <button class="primary" onclick="retrainModel()">Reentrenar Meta-ML</button>
         </div>
       </div>
       <div id="rlSummaryBox" class="item muted">Sin episodios RL ejecutados aún.</div>
+      <div id="eloRankingBox" class="item muted">Rankings ELO por activo: esperando operaciones cerradas.</div>
       <div id="assetPoliciesList"></div>
     </div>
 
@@ -196,7 +216,7 @@
     </div>
 
     <div id="tab-historial" class="card hidden">
-      <strong>Historial con Decisiones RL + Métricas Polimatemáticas</strong>
+      <strong>Historial con Veredicto Gemini Vision/Debate + Meta-ML + RL</strong>
       <div id="tradesList"></div>
     </div>
   </div>
@@ -229,7 +249,7 @@
         await navigator.credentials.create({
           publicKey: {
             challenge,
-            rp: { name: "Apple Trader v6.4" },
+            rp: { name: "Apple Trader v6.6" },
             user: { id: new Uint8Array(16), name: "trader@appletrader.local", displayName: "Apple Trader" },
             pubKeyCredParams: [{ type: "public-key", alg: -7 }]
           }
@@ -285,7 +305,7 @@
       }).join("");
     }
 
-    function renderMlAndRl(summary, rlSummary) {
+    function renderMlAndRl(summary, rlSummary, assetElos) {
       const rl = rlSummary || (summary && summary.rl_summary) || {};
       document.getElementById("mRlSteps").textContent = rl.rl_training_steps ?? 0;
 
@@ -293,6 +313,11 @@
         <strong>Algoritmo RL:</strong> ${rl.algorithm || "Dueling DQN + Actor-Critic (A2C)"}<br/>
         <span class="muted">Episodios: ${rl.rl_training_steps || 0} &middot; Replay Buffer: ${rl.replay_buffer_size || 0} &middot; Recompensa Sortino: ${Number(rl.cumulative_risk_reward || 0).toFixed(2)} &middot; Ventaja TD: ${rl.avg_td_advantage || 0}</span>
       `;
+
+      const eloEntries = Object.entries(assetElos || {});
+      document.getElementById("eloRankingBox").innerHTML = eloEntries.length
+        ? `<strong>Ranking ELO Persistido:</strong> ` + eloEntries.map(([sym, val]) => `${sym} (<strong>${val}</strong>)`).join(" &middot; ")
+        : `<span class="muted">Rankings ELO por activo: base inicial 1500.0 (se actualiza y persiste tras cada trade).</span>`;
 
       const policies = rl.asset_policies || [];
       document.getElementById("assetPoliciesList").innerHTML = policies.length
@@ -309,7 +334,7 @@
 
       if (!summary) return;
       document.getElementById("mlSummaryBox").innerHTML = `
-        <strong>Topología Campeona:</strong> ${summary.champion_topology || "NN-DEEP-3L"} (Val Acc: ${summary.champion_val_accuracy_pct || 0}%)<br/>
+        <strong>Meta-ML Campeón:</strong> ${summary.champion_topology || "NN-DEEP-3L"} (Val Acc: ${summary.champion_val_accuracy_pct || 0}% &middot; Meta-Calibrador: ${summary.meta_calibrator_active ? 'ACTIVO' : 'ENSAMBLE PONDERADO'})<br/>
         <span class="muted">Muestras: ${summary.samples_used || 0} (PAPER: ${summary.paper_samples || 0} &middot; LIVE: ${summary.live_samples || 0}) &middot; Activos aprendidos: ${summary.unique_symbols_learned || 0} &middot; Promovidos a LIVE: ${summary.promoted_count || 0}</span>
       `;
       const promos = summary.promotions || [];
@@ -332,12 +357,12 @@
         const st = await apiFetch("/api/v1/status");
         badge.textContent = "CONECTADO";
         badge.classList.add("ok");
-        document.getElementById("authMsg").textContent = "Sincronizado con Apple Trader v6.4 (Trailing Profit Lock + Polimatemático).";
+        document.getElementById("authMsg").textContent = "Sincronizado con Apple Trader v6.6 (Persistencia Zero-Loss activa).";
         const pnl = st.pnl || {};
         document.getElementById("mLivePnl").textContent = `$${Number(pnl.live_daily_pnl_usd || 0).toFixed(2)} / $${Number(pnl.locked_profit_floor_usd || 0).toFixed(2)}`;
         document.getElementById("mEquity").textContent = `$${Number(st.reference_equity_usd || 0).toFixed(2)}`;
         document.getElementById("mAuto").textContent = st.auto_trade_enabled ? "ON" : "OFF";
-        renderMlAndRl(st.ml_summary, st.rl_summary);
+        renderMlAndRl(st.ml_summary, st.rl_summary, st.asset_elos);
 
         const accData = await apiFetch("/api/v1/accounts");
         const accounts = accData.accounts || [];
@@ -361,7 +386,7 @@
           const poly = t.polymathematical || {};
           return `<div class="item">
             <div><span class="pill ${t.environment === 'LIVE' ? 'ok' : ''}">${t.environment}</span> <strong>${t.side} ${t.symbol}</strong> &middot; ${t.broker_name} &middot; <span class="muted">${t.outcome || t.status}</span></div>
-            <div class="muted">RL: <strong>${t.rl_action_name || 'STANDARD_1.0X'}</strong> ($${Number(t.amount_usd || 0).toFixed(2)} | Riesgo ${t.risk_pct_applied || 1}%) &middot; Hurst: ${poly.hurst_exponent ?? '-'} &middot; ELO: ${poly.asset_elo_rating ?? 1500} &middot; PnL: $${Number(t.pnl_usd || 0).toFixed(2)}</div>
+            <div class="muted">Gemini CIO: <strong>${t.gemini_verdict || 'APPROVE_100'}</strong> &middot; Meta-ML: ${t.meta_ml_probability || t.ml_probability}% &middot; RL: <strong>${t.rl_action_name || 'STANDARD_1.0X'}</strong> ($${Number(t.amount_usd || 0).toFixed(2)}) &middot; Hurst: ${poly.hurst_exponent ?? '-'} &middot; ELO: ${poly.asset_elo_rating ?? 1500} &middot; PnL: $${Number(t.pnl_usd || 0).toFixed(2)}</div>
             <div class="muted">${t.reason || ""}</div>
           </div>`;
         }).join("");
@@ -369,6 +394,46 @@
         badge.textContent = "SIN CONEXIÓN";
         badge.classList.remove("ok");
         document.getElementById("authMsg").textContent = e.message;
+      }
+    }
+
+    async function setupTelegramWebhook() {
+      const box = document.getElementById("geminiAnswerBox");
+      box.textContent = "Registrando webhook bidireccional de Telegram...";
+      try {
+        const res = await apiFetch("/api/v1/telegram/setup-webhook", { method: "POST" });
+        box.innerHTML = res.registered
+          ? `<strong>Webhook Telegram Vinculado:</strong> ${res.webhook_url}`
+          : `<strong>Aviso:</strong> ${res.reason || JSON.stringify(res)}`;
+      } catch (e) {
+        box.innerHTML = `<span style="color:var(--danger);">${e.message}</span>`;
+      }
+    }
+
+    async function askGeminiCopilotUI() {
+      const q = document.getElementById("geminiQuestionInput").value.trim();
+      const box = document.getElementById("geminiAnswerBox");
+      box.textContent = "Consultando a Gemini Multimodal CIO...";
+      try {
+        const res = await apiFetch("/api/v1/gemini/copilot", {
+          method: "POST",
+          body: JSON.stringify({ question: q || "Dame un resumen completo de riesgo, Meta-ML, RL y Trailing Profit Lock." })
+        });
+        box.innerHTML = `<strong>Respuesta (${res.model_used}):</strong><br/>${res.answer}`;
+      } catch (e) {
+        box.innerHTML = `<span style="color:var(--danger);">${e.message}</span>`;
+      }
+    }
+
+    async function runGeminiPostmortem() {
+      const box = document.getElementById("geminiAnswerBox");
+      box.textContent = "Ejecutando Post-Mortem cuantitativo con Gemini...";
+      try {
+        const res = await apiFetch("/api/v1/gemini/postmortem", { method: "POST" });
+        const pm = res.postmortem || {};
+        box.innerHTML = `<strong>Post-Mortem (${pm.wins_analyzed} WIN / ${pm.losses_analyzed} LOSS):</strong><br/>${pm.diagnosis}`;
+      } catch (e) {
+        box.innerHTML = `<span style="color:var(--danger);">${e.message}</span>`;
       }
     }
 
@@ -409,7 +474,7 @@
       try {
         const res = await apiFetch("/api/v1/trade/execute", { method: "POST", body: JSON.stringify(payload) });
         box.classList.remove("hidden");
-        box.innerHTML = `<strong>Orden [${res.trade.environment}]:</strong> ${res.execution.side} ${res.execution.symbol} &middot; RL: ${res.trade.rl_action_name} ($${res.trade.amount_usd} | Riesgo ${res.trade.risk_pct_applied}%) &middot; SL: ${res.trade.stop_loss_price} &middot; TP: ${res.trade.take_profit_price} &middot; PnL: $${res.trade.pnl_usd}<div class="muted">${res.ai.reason}</div>`;
+        box.innerHTML = `<strong>Orden [${res.trade.environment}]:</strong> ${res.execution.side} ${res.execution.symbol} &middot; Gemini: <strong>${res.trade.gemini_verdict}</strong> &middot; Meta-ML: ${res.trade.meta_ml_probability}% &middot; RL: ${res.trade.rl_action_name} ($${res.trade.amount_usd}) &middot; PnL: $${res.trade.pnl_usd}<div class="muted"><strong>Bull:</strong> ${res.ai.bull_case}<br/><strong>Bear:</strong> ${res.ai.bear_case}<br/><strong>Juez:</strong> ${res.ai.reason}</div>`;
         await refreshAll();
       } catch (e) {
         box.classList.remove("hidden");
@@ -419,7 +484,7 @@
 
     async function retrainModel() {
       const res = await apiFetch("/api/v1/ml/retrain", { method: "POST" });
-      renderMlAndRl(res.summary, res.rl_summary);
+      renderMlAndRl(res.summary, res.rl_summary, null);
       await refreshAll();
     }
 
@@ -429,7 +494,7 @@
         method: "POST",
         body: JSON.stringify({ cycles })
       });
-      renderMlAndRl(res.summary, res.rl_summary);
+      renderMlAndRl(res.summary, res.rl_summary, null);
       await refreshAll();
     }
 

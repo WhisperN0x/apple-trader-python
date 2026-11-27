@@ -5,12 +5,16 @@ load_dotenv()
 
 API_SECRET_KEY: str = os.getenv("API_SECRET_KEY", "apple-trader-dev-key").strip()
 MONGO_URI: str = os.getenv("MONGO_URI", "").strip()
-MONGO_DB_NAME: str = os.getenv("MONGO_DB_NAME", "apple_trader_v6").strip()
+MONGO_DB_NAME: str = os.getenv("MONGO_DB_NAME", "apple_trader_v6_6").strip()
 FERNET_KEY: str = os.getenv("FERNET_KEY", "").strip()
 GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_FAST_MODEL: str = os.getenv("GEMINI_FAST_MODEL", "gemini-2.5-flash").strip()
+GEMINI_DEEP_MODEL: str = os.getenv("GEMINI_DEEP_MODEL", "gemini-2.5-pro").strip()
 
 TELEGRAM_BOT_TOKEN: str = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID: str = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+TELEGRAM_WEBHOOK_SECRET: str = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
+PUBLIC_BASE_URL: str = os.getenv("PUBLIC_BASE_URL", "").strip().rstrip("/")
 DISCORD_WEBHOOK_URL: str = os.getenv("DISCORD_WEBHOOK_URL", "").strip()
 NOTION_API_KEY: str = os.getenv("NOTION_API_KEY", "").strip()
 NOTION_DATABASE_ID: str = os.getenv("NOTION_DATABASE_ID", "").strip()
@@ -25,8 +29,9 @@ DEFAULT_ACCOUNT_EQUITY_USD: float = float(os.getenv("DEFAULT_ACCOUNT_EQUITY_USD"
 
 AUTO_TRADE_ENABLED: bool = os.getenv("AUTO_TRADE_ENABLED", "false").lower() in ("1", "true", "yes", "on")
 SCAN_INTERVAL_SECONDS: int = max(15, int(os.getenv("SCAN_INTERVAL_SECONDS", "60")))
+SYMBOL_COOLDOWN_SECONDS: int = max(60, int(os.getenv("SYMBOL_COOLDOWN_SECONDS", "300")))
 
-# Red Neuronal Sin Limites + Puente PAPER -> LIVE
+# Meta-ML + Red Neuronal Sin Limites + Puente PAPER -> LIVE
 PAPER_MIN_ML_PROB: float = float(os.getenv("PAPER_MIN_ML_PROB", "52.0"))
 PAPER_EXPLORATION_EPSILON: float = float(os.getenv("PAPER_EXPLORATION_EPSILON", "0.25"))
 LIVE_MIN_ML_PROB: float = float(os.getenv("LIVE_MIN_ML_PROB", "78.0"))

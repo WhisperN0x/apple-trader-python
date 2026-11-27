@@ -16,9 +16,17 @@ services:
         sync: false
       - key: GEMINI_API_KEY
         sync: false
+      - key: GEMINI_FAST_MODEL
+        value: "gemini-2.5-flash"
+      - key: GEMINI_DEEP_MODEL
+        value: "gemini-2.5-pro"
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
+      - key: PUBLIC_BASE_URL
         sync: false
       - key: DISCORD_WEBHOOK_URL
         sync: false

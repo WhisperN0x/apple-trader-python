@@ -8,9 +8,12 @@ _db: Optional[AsyncIOMotorDatabase] = None
 memory_accounts: List[Dict[str, Any]] = []
 memory_trades: List[Dict[str, Any]] = []
 memory_promotions: List[Dict[str, Any]] = []
+memory_postmortems: List[Dict[str, Any]] = []
+memory_system_state: Dict[str, Any] = {}
 memory_neural_weights: Dict[str, Any] = {}
 memory_rl_weights: Dict[str, Any] = {}
 memory_daily_peak: Dict[str, float] = {}
+memory_copilot_history: List[Dict[str, str]] = []
 
 
 async def connect_db() -> Optional[AsyncIOMotorDatabase]:

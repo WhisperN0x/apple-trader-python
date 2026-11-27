@@ -1,12 +1,11 @@
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
-import httpx
+from typing import Any, Dict
 import numpy as np
 import pandas as pd
+from app.agents.gemini_cio_agent import run_gemini_multimodal_cio_council
 from app.agents.ml_trainer import predict_ensemble_probability
 from app.agents.polymathematical_engine import evaluate_polymathematical_layer
 from app.agents.rl_actor_critic import get_rl_agent
-from app.config.settings import GEMINI_API_KEY
 
 
 def get_trading_session(hour_utc: int) -> str:
@@ -98,14 +97,13 @@ def analyze_smc_structure(
         side=side,
         last_price=last_close,
         atr_value=atr_value,
-        ml_probability=float(proba_info["ml_probability"]),
+        ml_probability=float(proba_info["meta_ml_probability"]),
         account_equity_usd=account_equity_usd,
         poly_edge_factor=float(poly_meta.get("composite_edge_factor", 1.0)),
         environment=environment,
         explore=explore,
     )
 
-    # Si NASA FDIR o Logica CNF rechazan la senal en LIVE, el automata bloquea la ejecucion
     if environment == "LIVE" and not poly_meta.get("cnf_logic_passed", True):
         rl_decision["should_execute"] = False
         rl_decision["action_name"] = "FDIR_CNF_GUARD_HOLD"
@@ -128,68 +126,21 @@ def analyze_smc_structure(
     }
 
 
-async def evaluate_signal_with_gemini(
+async def evaluate_signal_with_gemini_multimodal(
+    df: pd.DataFrame,
     broker_name: str,
     symbol: str,
     side: str,
     amount_usd: float,
     environment: str = "PAPER",
-    smc_meta: Optional[Dict[str, Any]] = None,
+    smc_meta: Dict[str, Any] = None,
 ) -> Dict[str, Any]:
-    meta = smc_meta or {"pattern": "SMC_SETUP", "ml_probability": 68.0, "session": "NEW_YORK"}
-    ml_prob = float(meta.get("ml_probability", 68.0))
-    pattern = meta.get("pattern", "SMC_SETUP")
-    rl_dec = meta.get("rl_decision") or {}
-    poly = meta.get("polymathematical") or {}
-    rr_opt = rl_dec.get("optimal_rr_ratio", 2.0)
-    sl_atr = rl_dec.get("sl_atr_multiplier", 1.8)
-    act_name = rl_dec.get("action_name", "STANDARD_1.0X")
-    hurst = poly.get("hurst_exponent", 0.55)
-    elo = poly.get("asset_elo_rating", 1500.0)
-
-    if not GEMINI_API_KEY:
-        return {
-            "ml_probability": ml_prob,
-            "pattern": pattern,
-            "approved": True,
-            "reason": (
-                f"[{environment}] {pattern} | NN: {ml_prob}% | RL: {act_name} (${amount_usd:.2f}, SL {sl_atr}xATR, R:B 1:{rr_opt}) | "
-                f"Hurst={hurst}, ELO={elo}."
-            ),
-        }
-
-    prompt = (
-        f"Eres un analista cuantitativo SMC + Deep RL + Motor Polimatematico. Resume en 1 frase en espanol: "
-        f"Entorno={environment}, Broker={broker_name}, Activo={symbol}, Direccion={side}, "
-        f"PoliticaRL={act_name}, Monto=${amount_usd:.2f} USD, SL_ATR={sl_atr}x, RB=1:{rr_opt}, "
-        f"Patron={pattern}, ProbNN={ml_prob}%, Hurst={hurst}, ELO={elo}."
+    return await run_gemini_multimodal_cio_council(
+        df=df,
+        broker_name=broker_name,
+        symbol=symbol,
+        side=side,
+        amount_usd=amount_usd,
+        environment=environment,
+        smc_meta=smc_meta or {},
     )
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={GEMINI_API_KEY}"
-    try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            resp = await client.post(url, json={"contents": [{"parts": [{"text": prompt}]}]})
-            if resp.status_code == 200:
-                data = resp.json()
-                text = (
-                    data.get("candidates", [{}])[0]
-                    .get("content", {})
-                    .get("parts", [{}])[0]
-                    .get("text", "")
-                    .strip()
-                )
-                if text:
-                    return {
-                        "ml_probability": ml_prob,
-                        "pattern": pattern,
-                        "approved": True,
-                        "reason": text,
-                    }
-    except Exception:
-        pass
-
-    return {
-        "ml_probability": ml_prob,
-        "pattern": pattern,
-        "approved": True,
-        "reason": f"[{environment}] {side} {symbol} ({pattern}) | NN {ml_prob}% | RL {act_name} (${amount_usd:.2f}) | Hurst={hurst}, ELO={elo}.",
-    }

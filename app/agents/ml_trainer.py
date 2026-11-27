@@ -4,11 +4,12 @@ import pickle
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import ExtraTreesClassifier, GradientBoostingClassifier, RandomForestClassifier
 from sklearn.feature_extraction import FeatureHasher
+from sklearn.linear_model import LogisticRegression
 from sklearn.neural_network import MLPClassifier
 from sklearn.preprocessing import StandardScaler
-from app.agents.polymathematical_engine import update_asset_elo
+from app.agents.polymathematical_engine import get_asset_elo, update_asset_elo
 from app.agents.rl_actor_critic import get_rl_agent, get_rl_summary, save_rl_weights_to_db
 from app.config.database import get_db, memory_neural_weights, memory_promotions, memory_trades
 from app.config.settings import (
@@ -30,6 +31,9 @@ _CHAMPION_TOPOLOGY_ID: str = "NN-DEEP-3L"
 _ONLINE_MLP: Optional[MLPClassifier] = None
 _CHAMPION_MLP: Optional[MLPClassifier] = None
 _RF_GUARD: Optional[RandomForestClassifier] = None
+_ET_TREE: Optional[ExtraTreesClassifier] = None
+_GB_BOOST: Optional[GradientBoostingClassifier] = None
+_META_CALIBRATOR: Optional[LogisticRegression] = None
 _ONLINE_SCALER: Optional[StandardScaler] = None
 _TOTAL_SYNAPTIC_UPDATES: int = 0
 _KNOWN_SYMBOLS: set = set()
@@ -48,10 +52,34 @@ _LAST_TRAINING_SUMMARY: Dict[str, Any] = {
     "unique_patterns_learned": 0,
     "promoted_count": 0,
     "drift_paused_count": 0,
-    "model_type": "Apple Trader v6.4 · Polimatemático + Deep RL (DQN/Actor-Critic) + NN Sin Límites",
+    "model_type": "Apple Trader v6.6 · Zero-Loss Persistence + Gemini Multimodal CIO + Meta-ML + Deep RL",
     "promotions": [],
     "rl_summary": {},
 }
+
+
+async def preload_promotions_from_db() -> int:
+    """Restaura inmediatamente el mapa de promociones PAPER->LIVE desde MongoDB antes del primer tick."""
+    global _PROMOTED_MAP
+    db = get_db()
+    restored: Dict[str, Dict[str, Any]] = {}
+    if db is not None:
+        try:
+            async for doc in db.promotions.find():
+                doc.pop("_id", None)
+                key = str(doc.get("key") or f"{doc.get('symbol')}::{doc.get('pattern')}")
+                restored[key] = doc
+        except Exception as exc:
+            print(f"[PROMO] Error precargando promociones: {exc}")
+    elif memory_promotions:
+        for doc in memory_promotions:
+            key = str(doc.get("key") or f"{doc.get('symbol')}::{doc.get('pattern')}")
+            restored[key] = doc
+    if restored:
+        _PROMOTED_MAP = restored
+        _LAST_TRAINING_SUMMARY["promotions"] = list(restored.values())
+        _LAST_TRAINING_SUMMARY["promoted_count"] = sum(1 for p in restored.values() if p.get("promoted_to_live"))
+    return len(restored)
 
 
 def build_unlimited_feature_vector(
@@ -90,10 +118,24 @@ def build_unlimited_feature_vector(
     return np.concatenate([numeric_feats, hashed_cats]).reshape(1, -1)
 
 
-def _init_unlimited_brain() -> Tuple[MLPClassifier, MLPClassifier, RandomForestClassifier, StandardScaler]:
-    global _ONLINE_MLP, _CHAMPION_MLP, _RF_GUARD, _ONLINE_SCALER
-    if _ONLINE_MLP is not None and _CHAMPION_MLP is not None and _RF_GUARD is not None and _ONLINE_SCALER is not None:
-        return _ONLINE_MLP, _CHAMPION_MLP, _RF_GUARD, _ONLINE_SCALER
+def _init_meta_ml_brain() -> Tuple[
+    MLPClassifier,
+    MLPClassifier,
+    RandomForestClassifier,
+    ExtraTreesClassifier,
+    GradientBoostingClassifier,
+    StandardScaler,
+]:
+    global _ONLINE_MLP, _CHAMPION_MLP, _RF_GUARD, _ET_TREE, _GB_BOOST, _ONLINE_SCALER
+    if (
+        _ONLINE_MLP is not None
+        and _CHAMPION_MLP is not None
+        and _RF_GUARD is not None
+        and _ET_TREE is not None
+        and _GB_BOOST is not None
+        and _ONLINE_SCALER is not None
+    ):
+        return _ONLINE_MLP, _CHAMPION_MLP, _RF_GUARD, _ET_TREE, _GB_BOOST, _ONLINE_SCALER
 
     rng = np.random.default_rng(777)
     x_list = []
@@ -143,8 +185,21 @@ def _init_unlimited_brain() -> Tuple[MLPClassifier, MLPClassifier, RandomForestC
     rf_guard = RandomForestClassifier(n_estimators=100, max_depth=10, random_state=42)
     rf_guard.fit(x_boot, y_boot)
 
-    _ONLINE_MLP, _CHAMPION_MLP, _RF_GUARD, _ONLINE_SCALER = online_mlp, champion_mlp, rf_guard, scaler
-    return online_mlp, champion_mlp, rf_guard, scaler
+    et_tree = ExtraTreesClassifier(n_estimators=100, max_depth=10, random_state=42)
+    et_tree.fit(x_boot, y_boot)
+
+    gb_boost = GradientBoostingClassifier(n_estimators=90, max_depth=4, learning_rate=0.06, random_state=42)
+    gb_boost.fit(x_boot, y_boot)
+
+    _ONLINE_MLP, _CHAMPION_MLP, _RF_GUARD, _ET_TREE, _GB_BOOST, _ONLINE_SCALER = (
+        online_mlp,
+        champion_mlp,
+        rf_guard,
+        et_tree,
+        gb_boost,
+        scaler,
+    )
+    return online_mlp, champion_mlp, rf_guard, et_tree, gb_boost, scaler
 
 
 async def save_neural_weights_to_db() -> None:
@@ -155,13 +210,17 @@ async def save_neural_weights_to_db() -> None:
             pickle.dumps({
                 "online_mlp": _ONLINE_MLP,
                 "champion_mlp": _CHAMPION_MLP,
+                "rf_guard": _RF_GUARD,
+                "et_tree": _ET_TREE,
+                "gb_boost": _GB_BOOST,
+                "meta_calibrator": _META_CALIBRATOR,
                 "online_scaler": _ONLINE_SCALER,
                 "champion_id": _CHAMPION_TOPOLOGY_ID,
                 "updates": _TOTAL_SYNAPTIC_UPDATES,
             })
         ).decode("ascii")
         doc = {
-            "_id": "unlimited_neural_brain_v6",
+            "_id": "meta_ml_neural_brain_v6_6",
             "weights_b64": blob,
             "champion_topology": _CHAMPION_TOPOLOGY_ID,
             "total_synaptic_updates": _TOTAL_SYNAPTIC_UPDATES,
@@ -169,39 +228,46 @@ async def save_neural_weights_to_db() -> None:
         }
         db = get_db()
         if db is not None:
-            await db.neural_weights.replace_one({"_id": "unlimited_neural_brain_v6"}, doc, upsert=True)
+            await db.neural_weights.replace_one({"_id": "meta_ml_neural_brain_v6_6"}, doc, upsert=True)
         else:
             memory_neural_weights.update(doc)
     except Exception as exc:
-        print(f"[NN] Aviso guardando pesos sinapticos: {exc}")
+        print(f"[NN] Aviso guardando pesos Meta-ML: {exc}")
 
 
 async def load_neural_weights_from_db() -> bool:
-    global _ONLINE_MLP, _CHAMPION_MLP, _ONLINE_SCALER, _CHAMPION_TOPOLOGY_ID, _TOTAL_SYNAPTIC_UPDATES
-    _init_unlimited_brain()
+    global _ONLINE_MLP, _CHAMPION_MLP, _RF_GUARD, _ET_TREE, _GB_BOOST, _META_CALIBRATOR, _ONLINE_SCALER, _CHAMPION_TOPOLOGY_ID, _TOTAL_SYNAPTIC_UPDATES
+    _init_meta_ml_brain()
     try:
         db = get_db()
         doc = None
         if db is not None:
-            doc = await db.neural_weights.find_one({"_id": "unlimited_neural_brain_v6"})
+            doc = await db.neural_weights.find_one({"_id": "meta_ml_neural_brain_v6_6"})
         elif memory_neural_weights.get("weights_b64"):
             doc = memory_neural_weights
         if doc and doc.get("weights_b64"):
             state = pickle.loads(base64.b64decode(doc["weights_b64"].encode("ascii")))
             _ONLINE_MLP = state["online_mlp"]
             _CHAMPION_MLP = state["champion_mlp"]
+            if state.get("rf_guard") is not None:
+                _RF_GUARD = state["rf_guard"]
+            if state.get("et_tree") is not None:
+                _ET_TREE = state["et_tree"]
+            if state.get("gb_boost") is not None:
+                _GB_BOOST = state["gb_boost"]
+            _META_CALIBRATOR = state.get("meta_calibrator")
             _ONLINE_SCALER = state["online_scaler"]
             _CHAMPION_TOPOLOGY_ID = state.get("champion_id", _CHAMPION_TOPOLOGY_ID)
             _TOTAL_SYNAPTIC_UPDATES = int(state.get("updates", 0))
             return True
     except Exception as exc:
-        print(f"[NN] Aviso cargando pesos previos: {exc}")
+        print(f"[NN] Aviso cargando pesos Meta-ML previos: {exc}")
     return False
 
 
 async def online_synaptic_step(trade_doc: Dict[str, Any]) -> Dict[str, Any]:
     global _TOTAL_SYNAPTIC_UPDATES
-    online_mlp, _, _, scaler = _init_unlimited_brain()
+    online_mlp, _, _, _, _, scaler = _init_meta_ml_brain()
     net_pnl = compute_realistic_net_pnl(trade_doc)
     sym = str(trade_doc.get("symbol", "UNKNOWN"))
     pat = str(trade_doc.get("pattern", "SMC_SETUP"))
@@ -223,7 +289,7 @@ async def online_synaptic_step(trade_doc: Dict[str, Any]) -> Dict[str, Any]:
     scaler.partial_fit(vec)
     vec_scaled = scaler.transform(vec)
 
-    new_elo = get_asset_elo_safe(sym)
+    new_elo = get_asset_elo(sym)
     if net_pnl != 0.0:
         is_win = net_pnl > 0
         label = 1 if is_win else 0
@@ -231,7 +297,7 @@ async def online_synaptic_step(trade_doc: Dict[str, Any]) -> Dict[str, Any]:
         for _ in range(repeats):
             online_mlp.partial_fit(vec_scaled, np.array([label], dtype=int))
             _TOTAL_SYNAPTIC_UPDATES += 1
-        new_elo = update_asset_elo(sym, is_win=is_win, expected_prob=float(trade_doc.get("ml_probability", 60.0)) / 100.0)
+        new_elo = await update_asset_elo(sym, is_win=is_win, expected_prob=float(trade_doc.get("ml_probability", 60.0)) / 100.0)
 
     rl_agent = get_rl_agent()
     rl_metrics = rl_agent.record_experience_and_learn(
@@ -242,13 +308,10 @@ async def online_synaptic_step(trade_doc: Dict[str, Any]) -> Dict[str, Any]:
         mae_usd=float(trade_doc.get("mae_usd", 0.0)),
         rr_ratio=float(trade_doc.get("rr_ratio", 2.0)),
     )
+    await save_neural_weights_to_db()
+    await save_rl_weights_to_db()
     rl_metrics["updated_elo"] = new_elo
     return rl_metrics
-
-
-def get_asset_elo_safe(sym: str) -> float:
-    from app.agents.polymathematical_engine import get_asset_elo
-    return get_asset_elo(sym)
 
 
 def predict_ensemble_probability(
@@ -263,7 +326,7 @@ def predict_ensemble_probability(
     session: str = "NEW_YORK",
     rr_ratio: float = 2.0,
 ) -> Dict[str, Any]:
-    online_mlp, champion_mlp, rf_guard, scaler = _init_unlimited_brain()
+    online_mlp, champion_mlp, rf_guard, et_tree, gb_boost, scaler = _init_meta_ml_brain()
     vec = build_unlimited_feature_vector(
         symbol=symbol,
         pattern=pattern,
@@ -278,17 +341,27 @@ def predict_ensemble_probability(
     )
     vec_scaled = scaler.transform(vec)
 
-    online_prob = float(online_mlp.predict_proba(vec_scaled)[0][1]) * 100.0
-    champ_prob = float(champion_mlp.predict_proba(vec_scaled)[0][1]) * 100.0
-    rf_prob = float(rf_guard.predict_proba(vec)[0][1]) * 100.0
-    ensemble = 0.45 * online_prob + 0.35 * champ_prob + 0.20 * rf_prob
+    online_p = float(online_mlp.predict_proba(vec_scaled)[0][1])
+    champ_p = float(champion_mlp.predict_proba(vec_scaled)[0][1])
+    rf_p = float(rf_guard.predict_proba(vec)[0][1])
+    et_p = float(et_tree.predict_proba(vec)[0][1])
+    gb_p = float(gb_boost.predict_proba(vec)[0][1])
 
+    stacked_vec = np.array([[online_p, champ_p, rf_p, et_p, gb_p]], dtype=float)
+    if _META_CALIBRATOR is not None:
+        meta_p = float(_META_CALIBRATOR.predict_proba(stacked_vec)[0][1]) * 100.0
+    else:
+        meta_p = (0.32 * online_p + 0.28 * champ_p + 0.15 * rf_p + 0.12 * et_p + 0.13 * gb_p) * 100.0
+
+    clipped_meta = round(float(np.clip(meta_p, 25.0, 96.8)), 1)
     return {
         "state_vector_scaled": vec_scaled,
-        "online_nn_probability": round(float(np.clip(online_prob, 20.0, 97.0)), 1),
-        "mlp_probability": round(float(np.clip(champ_prob, 20.0, 97.0)), 1),
-        "rf_probability": round(float(np.clip(rf_prob, 20.0, 97.0)), 1),
-        "ml_probability": round(float(np.clip(ensemble, 25.0, 96.5)), 1),
+        "online_nn_probability": round(float(np.clip(online_p * 100.0, 20.0, 97.0)), 1),
+        "mlp_probability": round(float(np.clip(champ_p * 100.0, 20.0, 97.0)), 1),
+        "rf_probability": round(float(np.clip(rf_p * 100.0, 20.0, 97.0)), 1),
+        "gb_probability": round(float(np.clip(gb_p * 100.0, 20.0, 97.0)), 1),
+        "meta_ml_probability": clipped_meta,
+        "ml_probability": clipped_meta,
     }
 
 
@@ -340,8 +413,8 @@ async def _stream_all_labeled_trades() -> List[Dict[str, Any]]:
 
 
 async def retrain_from_paper_and_live() -> Dict[str, Any]:
-    global _CHAMPION_MLP, _RF_GUARD, _CHAMPION_TOPOLOGY_ID, _PROMOTED_MAP, _LAST_TRAINING_SUMMARY
-    online_mlp, champion_mlp, rf_guard, scaler = _init_unlimited_brain()
+    global _CHAMPION_MLP, _RF_GUARD, _ET_TREE, _GB_BOOST, _META_CALIBRATOR, _CHAMPION_TOPOLOGY_ID, _PROMOTED_MAP, _LAST_TRAINING_SUMMARY
+    online_mlp, champion_mlp, rf_guard, et_tree, gb_boost, scaler = _init_meta_ml_brain()
     rl_agent = get_rl_agent()
     now = datetime.now(timezone.utc)
     trades = await _stream_all_labeled_trades()
@@ -436,6 +509,26 @@ async def retrain_from_paper_and_live() -> Dict[str, Any]:
         rf_new.fit(x_arr, y_arr, sample_weight=w_arr)
         _RF_GUARD = rf_new
 
+        et_new = ExtraTreesClassifier(n_estimators=120, max_depth=12, random_state=42)
+        et_new.fit(x_arr, y_arr, sample_weight=w_arr)
+        _ET_TREE = et_new
+
+        gb_new = GradientBoostingClassifier(n_estimators=100, max_depth=4, learning_rate=0.06, random_state=42)
+        gb_new.fit(x_arr, y_arr, sample_weight=w_arr)
+        _GB_BOOST = gb_new
+
+        if len(x_arr) >= 25:
+            meta_features = np.column_stack([
+                online_mlp.predict_proba(x_scaled)[:, 1],
+                best_model.predict_proba(x_scaled)[:, 1],
+                rf_new.predict_proba(x_arr)[:, 1],
+                et_new.predict_proba(x_arr)[:, 1],
+                gb_new.predict_proba(x_arr)[:, 1],
+            ])
+            calibrator = LogisticRegression(C=1.0)
+            calibrator.fit(meta_features, y_arr, sample_weight=w_arr)
+            _META_CALIBRATOR = calibrator
+
         for idx in range(max(0, len(closed) - 120), len(closed)):
             t = closed[idx]
             rl_agent.record_experience_and_learn(
@@ -515,14 +608,14 @@ async def retrain_from_paper_and_live() -> Dict[str, Any]:
         promoted_list.append(record)
         new_promoted_map[key] = record
 
-    _PROMOTED_MAP = new_promoted_map
-    db = get_db()
-    if db is not None:
-        await db.promotions.delete_many({})
-        if promoted_list:
+    if promoted_list:
+        _PROMOTED_MAP = new_promoted_map
+        db = get_db()
+        if db is not None:
+            await db.promotions.delete_many({})
             await db.promotions.insert_many([{**r} for r in promoted_list])
-    else:
-        memory_promotions[:] = promoted_list
+        else:
+            memory_promotions[:] = promoted_list
 
     _LAST_TRAINING_SUMMARY = {
         "trained_at": now.isoformat(),
@@ -532,12 +625,13 @@ async def retrain_from_paper_and_live() -> Dict[str, Any]:
         "total_synaptic_updates": _TOTAL_SYNAPTIC_UPDATES,
         "champion_topology": champion_desc,
         "champion_val_accuracy_pct": best_val_acc,
+        "meta_calibrator_active": _META_CALIBRATOR is not None,
         "unique_symbols_learned": len(_KNOWN_SYMBOLS),
         "unique_patterns_learned": len(_KNOWN_PATTERNS),
-        "promoted_count": sum(1 for p in promoted_list if p["promoted_to_live"]),
-        "drift_paused_count": sum(1 for p in promoted_list if p["drift_paused"]),
-        "model_type": "Apple Trader v6.4 · Polimatemático + Deep RL (DQN/Actor-Critic) + NN Sin Límites",
-        "promotions": promoted_list,
+        "promoted_count": sum(1 for p in _PROMOTED_MAP.values() if p.get("promoted_to_live")),
+        "drift_paused_count": sum(1 for p in _PROMOTED_MAP.values() if p.get("drift_paused")),
+        "model_type": "Apple Trader v6.6 · Zero-Loss Persistence + Gemini Multimodal CIO + Meta-ML + Deep RL",
+        "promotions": list(_PROMOTED_MAP.values()),
         "rl_summary": get_rl_summary(),
     }
     return _LAST_TRAINING_SUMMARY

@@ -37,13 +37,6 @@ def _softmax(logits: np.ndarray) -> np.ndarray:
 
 
 class DeepRLActorCriticDQN:
-    """
-    Agente Profundo Dueling-DQN + Advantage Actor-Critic (A2C) Continuo conectado al balance real:
-    - Calcula el riesgo base como porcentaje exacto del Equity real de la cuenta (RISK_PER_TRADE_PCT).
-    - Escala el tamano de posicion segun politica RL + factor polimatematico (Kalman/Hurst/ELO/Fatiga).
-    - Optimiza Stop Loss dinamico basado en ATR y Take Profit (R:B) por activo.
-    """
-
     def __init__(self, state_dim: int = 41, hidden1: int = 64, hidden2: int = 32):
         self.state_dim = state_dim
         self.hidden1 = hidden1
@@ -144,7 +137,6 @@ class DeepRLActorCriticDQN:
         else:
             blended_mult = float(np.clip(blended_mult, 0.40, 2.20)) if action_id > 0 else 0.0
 
-        # Sizing Porcentual Real: riesgo = RISK_PER_TRADE_PCT% del Equity real; notional = riesgo * 10 (10% stop equiv.)
         equity = max(float(account_equity_usd), 50.0)
         pct_risk_usd = equity * (RISK_PER_TRADE_PCT / 100.0)
         dynamic_base_notional = max(BASE_STAKE_USD, pct_risk_usd * 10.0)
@@ -317,7 +309,7 @@ async def save_rl_weights_to_db() -> None:
     try:
         blob = base64.b64encode(pickle.dumps(agent)).decode("ascii")
         doc = {
-            "_id": "deep_rl_actor_critic_dqn_v6",
+            "_id": "deep_rl_actor_critic_dqn_v6_6",
             "weights_b64": blob,
             "rl_steps": agent.rl_steps,
             "cumulative_reward": agent.cumulative_reward,
@@ -325,7 +317,7 @@ async def save_rl_weights_to_db() -> None:
         }
         db = get_db()
         if db is not None:
-            await db.rl_weights.replace_one({"_id": "deep_rl_actor_critic_dqn_v6"}, doc, upsert=True)
+            await db.rl_weights.replace_one({"_id": "deep_rl_actor_critic_dqn_v6_6"}, doc, upsert=True)
         else:
             memory_rl_weights.update(doc)
     except Exception as exc:
@@ -339,7 +331,7 @@ async def load_rl_weights_from_db() -> bool:
         db = get_db()
         doc = None
         if db is not None:
-            doc = await db.rl_weights.find_one({"_id": "deep_rl_actor_critic_dqn_v6"})
+            doc = await db.rl_weights.find_one({"_id": "deep_rl_actor_critic_dqn_v6_6"})
         elif memory_rl_weights.get("weights_b64"):
             doc = memory_rl_weights
         if doc and doc.get("weights_b64"):

@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 import httpx
 import numpy as np
 import pandas as pd
@@ -8,7 +8,6 @@ from app.config.settings import DEFAULT_ACCOUNT_EQUITY_USD
 
 
 async def fetch_account_equity(account: Dict[str, Any]) -> Dict[str, Any]:
-    """Consulta el balance/equity real de la cuenta via API del broker para sizing porcentual controlado."""
     broker_id = (account.get("broker_id") or "").lower()
     env = (account.get("environment") or "PAPER").upper()
     api_key = decrypt_secret(account.get("api_key", ""))
@@ -43,6 +42,54 @@ async def fetch_account_equity(account: Dict[str, Any]) -> Dict[str, Any]:
 
     fallback_eq = float(account.get("custom_equity_usd") or DEFAULT_ACCOUNT_EQUITY_USD)
     return {"equity_usd": round(fallback_eq, 2), "source": "CONFIGURED_BASELINE_EQUITY"}
+
+
+async def fetch_open_positions(account: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Consulta posiciones abiertas reales en Alpaca u OANDA para evitar duplicados y reconciliar PnL."""
+    broker_id = (account.get("broker_id") or "").lower()
+    env = (account.get("environment") or "PAPER").upper()
+    api_key = decrypt_secret(account.get("api_key", ""))
+    api_secret = decrypt_secret(account.get("api_secret", ""))
+    account_id = account.get("account_id", "")
+
+    if broker_id == "alpaca" and api_key and api_secret:
+        try:
+            base_url = "https://paper-api.alpaca.markets" if env == "PAPER" else "https://api.alpaca.markets"
+            headers = {"APCA-API-KEY-ID": api_key, "APCA-API-SECRET-KEY": api_secret}
+            async with httpx.AsyncClient(timeout=6.0) as client:
+                resp = await client.get(f"{base_url}/v2/positions", headers=headers)
+                if resp.status_code == 200 and isinstance(resp.json(), list):
+                    return [
+                        {
+                            "symbol": str(p.get("symbol", "")),
+                            "side": str(p.get("side", "long")).upper(),
+                            "qty": float(p.get("qty", 0)),
+                            "unrealized_pl": round(float(p.get("unrealized_pl", 0.0)), 2),
+                            "market_value": round(float(p.get("market_value", 0.0)), 2),
+                        }
+                        for p in resp.json()
+                    ]
+        except Exception:
+            pass
+
+    if broker_id == "oanda" and api_key and account_id:
+        try:
+            base_url = "https://api-fxpractice.oanda.com" if env == "PAPER" else "https://api-fxtrade.oanda.com"
+            headers = {"Authorization": f"Bearer {api_key}"}
+            async with httpx.AsyncClient(timeout=6.0) as client:
+                resp = await client.get(f"{base_url}/v3/accounts/{account_id}/openPositions", headers=headers)
+                if resp.status_code == 200:
+                    positions = resp.json().get("positions", [])
+                    return [
+                        {
+                            "symbol": str(p.get("instrument", "")),
+                            "unrealized_pl": round(float(p.get("unrealizedPL", 0.0)), 2),
+                        }
+                        for p in positions
+                    ]
+        except Exception:
+            pass
+    return []
 
 
 async def fetch_market_candles(broker_id: str, symbol: str, environment: str = "PAPER", limit: int = 80) -> pd.DataFrame:

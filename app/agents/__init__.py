@@ -1,1 +1,1 @@
-"""Trading, Polymathematical, Deep RL Actor-Critic/DQN, Unlimited NN and Risk agents package."""
+"""Gemini Multimodal CIO, Post-Mortem, Polymathematical, Deep RL, Meta-ML and Risk agents."""

@@ -1,13 +1,19 @@
-# Apple Trader — Liquid Glass Edition (v3)
+# Apple Trader v7.0 — Multi-Activo & Multi-Cuenta (Python + FastAPI + MongoDB Atlas)
 
-Aplicación profesional de trading multi-activo y multi-cuenta con estética **Liquid Glass** oscura, construida con **FastAPI** + **APScheduler** + **Motor (MongoDB)** + **Fernet (AES-256)** + **Scikit-Learn / Pandas / Matplotlib / Gemini** en el backend y **Vanilla JS** modular en el frontend.
+Sistema cuantitativo y autónomo en Python para operar múltiples activos (Acciones, Cripto, Forex, Índices y Metales) y múltiples cuentas (`DEMO/PAPER` y `REAL/LIVE`) mediante API directa de brókers (Alpaca, OANDA, Coinbase, Kraken) sin depender de MetaTrader 5.
 
-## Novedades de la versión v3
-
-- **`matplotlib>=3.8.0` y `pandas>=2.2.0` incluidos en `requirements.txt`:** Resuelve los errores `ModuleNotFoundError` en Render durante el arranque de `uvicorn`.
-- **Compatibilidad con `app.main:app` y `backend.main:app`:** Incluye `app/services/chart_vision.py`, `app/agents/smc_ml_agent.py` y `app/main.py` reexportando `app` desde `backend.main`, para que funcione sin importar cuál comando de inicio tenga configurado tu servicio en Render.
+## Características Principales
+- **Hidratación Real con MongoDB Atlas (`motor`)**: Recupera automáticamente tus cuentas guardadas (incluyendo consolidación de colecciones previas `broker_accounts` / `accounts`), configuraciones de riesgo, lista de vigilancia (`watchlist`) e historial de operaciones.
+- **Cifrado Fernet AES-256**: Todas las credenciales de brókers agregadas desde la PWA se cifran con AES-256 antes de guardarse en MongoDB Atlas.
+- **Motor Cuantitativo SMC + ML / Redes Neuronales + Gemini**:
+  - Detección de estructura SMC (BOS/CHoCH, Order Blocks, FVG, patrones M/N y ATR) con `Pandas` y `NumPy`.
+  - Modelos predictivos con `Scikit-Learn` (`RandomForestClassifier`, `MLPClassifier` neuronal y ensamble secuencial) reentrenables con tu historial en MongoDB Atlas.
+  - Auditoría contextual con Gemini antes de ejecutar órdenes.
+- **Gestor de Riesgo y Asignación Multi-Cuenta**:
+  - Stop Loss obligatorio, cálculo matemático exacto del tamaño de posición por `%` de capital o monto fijo en USD, réplica proporcional multicuenta y cortafuegos de pérdida máxima diaria.
+- **PWA Móvil con Seguridad Biométrica y Recuperación**:
+  - Bloqueo con `API_SECRET_KEY`, PIN numérico, Face ID / Touch ID (`WebAuthn`) y modo recuperación con clave maestra.
 
 ## Despliegue en Render
-
-- **Build Command:** `pip install -r requirements.txt`
-- **Start Command:** `uvicorn backend.main:app --host 0.0.0.0 --port $PORT` (o `uvicorn app.main:app --host 0.0.0.0 --port $PORT`)
+- **Build Command**: `pip install -r requirements.txt`
+- **Start Command**: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`

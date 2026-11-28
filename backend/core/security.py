@@ -1,32 +1,61 @@
 import base64
 import hashlib
-from cryptography.fernet import Fernet
+import json
+from typing import Any, Dict
+from cryptography.fernet import Fernet, InvalidToken
+from fastapi import Header, HTTPException, status
+from backend.core.config import settings
 
 
-class FernetCipherService:
-    """Servicio de cifrado simétrico Fernet (AES-256) para datos sensibles."""
+def _build_fernet(secret: str) -> Fernet:
+    if settings.fernet_key:
+        try:
+            return Fernet(settings.fernet_key.encode("utf-8"))
+        except Exception:
+            pass
+    digest = hashlib.sha256(secret.encode("utf-8")).digest()
+    key = base64.urlsafe_b64encode(digest)
+    return Fernet(key)
 
-    def __init__(self, secret_key: str) -> None:
-        self._fernet = Fernet(self._normalize_key(secret_key))
 
-    @staticmethod
-    def _normalize_key(raw_key: str) -> bytes:
-        if raw_key:
-            try:
-                decoded = base64.urlsafe_b64decode(raw_key.encode("utf-8"))
-                if len(decoded) == 32:
-                    return raw_key.encode("utf-8")
-            except Exception:
-                pass
-        digest = hashlib.sha256((raw_key or "apple-trader-fallback-key").encode("utf-8")).digest()
-        return base64.urlsafe_b64encode(digest)
+def encrypt_credentials(payload: Dict[str, Any]) -> str:
+    fernet = _build_fernet(settings.api_secret_key)
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    return fernet.encrypt(raw).decode("utf-8")
 
-    def encrypt_text(self, plain_text: str) -> str:
-        if not plain_text:
-            return ""
-        return self._fernet.encrypt(plain_text.encode("utf-8")).decode("utf-8")
 
-    def decrypt_text(self, cipher_text: str) -> str:
-        if not cipher_text:
-            return ""
-        return self._fernet.decrypt(cipher_text.encode("utf-8")).decode("utf-8")
+def decrypt_credentials(token: str) -> Dict[str, Any]:
+    if not token:
+        return {}
+    candidates = [settings.api_secret_key, "apple-trader-default-secret-key"]
+    for secret in candidates:
+        try:
+            fernet = _build_fernet(secret)
+            decrypted = fernet.decrypt(token.encode("utf-8")).decode("utf-8")
+            data = json.loads(decrypted)
+            if isinstance(data, dict):
+                return data
+        except (InvalidToken, Exception):
+            continue
+    return {}
+
+
+def mask_secret(value: str) -> str:
+    if not value:
+        return "****"
+    clean = str(value).strip()
+    if len(clean) <= 4:
+        return "****"
+    return f"{'*' * min(8, len(clean) - 4)}{clean[-4:]}"
+
+
+async def verify_api_key(x_api_key: str | None = Header(default=None, alias="X-API-Key")) -> str:
+    expected = (settings.api_secret_key or "").strip()
+    if not expected:
+        return "open-mode"
+    if not x_api_key or x_api_key.strip() != expected:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Clave API_SECRET_KEY inválida o ausente.",
+        )
+    return x_api_key.strip()

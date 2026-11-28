@@ -1,401 +1,572 @@
-import hashlib
+import logging
 import uuid
 from typing import Any, Dict, List, Optional
-from backend.adapters.broker_adapter import MarketSimulationAdapter
-from backend.core.config import settings
-from backend.core.domain import BotAssetStatus, TradeSide
-from backend.repositories.state_repository import TradingStateRepository
-from backend.services.ml_gemini_service import (
-    GeminiAssistantService,
-    MLSignalAndNotificationService,
-    RankAndTerrorEngine,
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from backend.core.database import db_manager
+from backend.core.domain import (
+    AccountCreateRequest,
+    AccountUpdateRequest,
+    BotSettingsPayload,
+    MarketAnalyzeRequest,
+    TradeOrderRequest,
+    WatchlistItemRequest,
+    utc_now_iso,
 )
+from backend.core.security import decrypt_credentials, encrypt_credentials, mask_secret
+from backend.services.broker_connectors import BROKER_CATALOG, BrokerConnectorService
+from backend.services.ml_engine import ml_neural_engine
+from backend.services.ml_gemini_service import gemini_audit_service
+from backend.services.notification_service import NotificationService
+from backend.services.risk_manager import RiskAndAllocationManager
+from backend.services.smc_analyzer import SMCQuantitativeAnalyzer
+
+logger = logging.getLogger("apple_trader.orchestrator")
 
 
 class TradingOrchestrator:
-    """Coordina registro Gmail, seguridad PIN/FaceID/Remy, cuentas, activos y rankings."""
+    """Orquestador central sincronizado con MongoDB Atlas y APScheduler."""
 
-    def __init__(self, repo: TradingStateRepository) -> None:
-        self._repo = repo
-        self._broker = MarketSimulationAdapter()
-        self._ml = MLSignalAndNotificationService()
-        self._gemini = GeminiAssistantService()
-        self._rank_engine = RankAndTerrorEngine()
+    def __init__(self) -> None:
+        self.scheduler = AsyncIOScheduler()
+        self.scheduler_started = False
 
-    @staticmethod
-    def _hash_pin(pin: str) -> str:
-        return hashlib.sha256(pin.encode("utf-8")).hexdigest()
+    async def initialize(self) -> None:
+        await db_manager.connect()
+        settings_doc = await self.get_bot_settings()
+        trades = await self.list_trades(limit=300)
+        ml_neural_engine.retrain_from_trades(trades)
 
-    def _push_notification(self, event_type: str, message: str, tag: str = "ML+IA") -> None:
-        notif = self._gemini.craft_light_notification(event_type, message, tag=tag)
-        notifs = self._repo.get_state().setdefault("notifications", [])
-        notifs.insert(0, {"id": str(uuid.uuid4())[:8], **notif})
-        self._repo.get_state()["notifications"] = notifs[:25]
+        if not self.scheduler_started:
+            self.scheduler.add_job(
+                self.run_autonomous_cycle,
+                "interval",
+                minutes=max(1, int(settings_doc.get("scan_interval_minutes", 5))),
+                id="autonomous_scanner",
+                replace_existing=True,
+            )
+            self.scheduler.start()
+            self.scheduler_started = True
 
-    def _calculate_user_lp(self) -> int:
-        trades = self._repo.get_state().get("trades", [])
-        total_lp = sum(int(t.get("lp_delta", 0)) for t in trades)
-        return max(0, total_lp)
+    async def shutdown(self) -> None:
+        if self.scheduler_started:
+            self.scheduler.shutdown(wait=False)
+            self.scheduler_started = False
+        await db_manager.disconnect()
 
-    def _build_trade_ranking(self) -> List[Dict[str, Any]]:
-        trades = list(self._repo.get_state().get("trades", []))
-        sorted_trades = sorted(trades, key=lambda item: float(item.get("pnl_usd", 0.0)), reverse=True)
-        ranked = []
-        for idx, tr in enumerate(sorted_trades, start=1):
-            ranked.append({**tr, "rank_position": idx})
-        return ranked
+    # -------------------- CUENTAS EN MONGODB ATLAS --------------------
 
-    def tick_background_market(self) -> None:
-        """Actualiza precios y ML en segundo plano respetando activos en pausa."""
-        state = self._repo.get_state()
-        for asset in state.get("assets", []):
-            if asset.get("status") == BotAssetStatus.PAUSED.value:
-                continue
-            series = self._broker.get_price_series(asset["symbol"], points=36)
-            ml_info = self._ml.score_asset(asset["symbol"], series)
-            asset["series"] = series
-            asset["current_price"] = series[-1]
-            asset["ml_bias"] = ml_info["bias"]
-            asset["ml_confidence"] = ml_info["confidence"]
-            if asset.get("position"):
-                pos = asset["position"]
-                pos["current_price"] = series[-1]
-                diff = (
-                    (series[-1] - pos["entry_price"])
-                    if pos["side"] == TradeSide.LONG.value
-                    else (pos["entry_price"] - series[-1])
+    async def list_accounts(self, refresh_balances: bool = False) -> List[Dict[str, Any]]:
+        if db_manager.connected and db_manager.db is not None:
+            docs = await db_manager.db["broker_accounts"].find({}, {"_id": 0}).to_list(length=200)
+        else:
+            docs = list(db_manager.memory_store["broker_accounts"])
+
+        sanitized: List[Dict[str, Any]] = []
+        for doc in docs:
+            item = dict(doc)
+            if refresh_balances:
+                creds = decrypt_credentials(item.get("encrypted_credentials", ""))
+                ok, info = await BrokerConnectorService.verify_and_fetch_balance(
+                    item.get("broker", "ALPACA"),
+                    item.get("environment", "DEMO"),
+                    creds,
                 )
-                pos["pnl_usd"] = round(diff * pos["size"], 2)
-                pos["pnl_percent"] = round((diff / max(0.0001, pos["entry_price"])) * 100.0, 2)
+                if ok:
+                    item["balance"] = info["balance"]
+                    item["equity"] = info["equity"]
+                    item["currency"] = info.get("currency", "USD")
+                    item["connection_status"] = "CONECTADA"
+                    item["last_sync"] = utc_now_iso()
+                    if db_manager.connected and db_manager.db is not None:
+                        await db_manager.db["broker_accounts"].update_one(
+                            {"account_id": item["account_id"]},
+                            {
+                                "$set": {
+                                    "balance": item["balance"],
+                                    "equity": item["equity"],
+                                    "currency": item["currency"],
+                                    "connection_status": item["connection_status"],
+                                    "last_sync": item["last_sync"],
+                                }
+                            },
+                        )
+                else:
+                    item["connection_status"] = "ERROR_AUTH"
+            item.pop("encrypted_credentials", None)
+            sanitized.append(item)
+        return sanitized
 
-    def get_full_snapshot(self) -> Dict[str, Any]:
-        self.tick_background_market()
-        state = self._repo.get_state()
-        lp = self._calculate_user_lp()
-        rank_tier = self._rank_engine.resolve_lol_tier(lp)
-        trade_ranking = self._build_trade_ranking()
+    async def create_account(self, payload: AccountCreateRequest) -> Dict[str, Any]:
+        ok, info = await BrokerConnectorService.verify_and_fetch_balance(
+            payload.broker,
+            payload.environment,
+            payload.credentials,
+        )
+        if not ok:
+            raise ValueError(info.get("error", "No se pudo verificar la conexión con el bróker."))
 
-        profile = state.get("user_profile")
-        user_leaderboard = list(state.get("user_leaderboard", []))
-        if profile:
-            user_entry = {
-                "rank_pos": 0,
-                "alias": profile.get("display_name") or profile.get("gmail", "").split("@")[0],
-                "email_masked": self._mask_email(profile.get("gmail", "")),
-                "lp": lp,
-                "tier": rank_tier["name"],
-                "win_rate": self._compute_win_rate(state.get("trades", [])),
-                "terror_nft": trade_ranking[0]["terror_nft_code"] + " · " + trade_ranking[0]["terror_nft_name"]
-                if trade_ranking
-                else "NFT-TERROR-01 · Centinela Inicial",
-                "is_current_user": True,
+        first_secret_hint = next(iter(payload.credentials.values()), "")
+        account_doc = {
+            "account_id": f"acc-{uuid.uuid4().hex[:10]}",
+            "alias": payload.alias.strip(),
+            "broker": payload.broker.upper(),
+            "environment": payload.environment.upper(),
+            "asset_classes": payload.asset_classes or BROKER_CATALOG[payload.broker.upper()]["asset_classes"],
+            "encrypted_credentials": encrypt_credentials(payload.credentials),
+            "masked_key": mask_secret(first_secret_hint),
+            "active": payload.active,
+            "balance": float(info.get("balance", 0.0)),
+            "equity": float(info.get("equity", 0.0)),
+            "currency": info.get("currency", "USD"),
+            "connection_status": "CONECTADA",
+            "last_sync": utc_now_iso(),
+            "created_at": utc_now_iso(),
+        }
+
+        if db_manager.connected and db_manager.db is not None:
+            await db_manager.db["broker_accounts"].insert_one(dict(account_doc))
+        else:
+            db_manager.memory_store["broker_accounts"].append(dict(account_doc))
+
+        account_doc.pop("encrypted_credentials", None)
+        return account_doc
+
+    async def update_account(self, account_id: str, payload: AccountUpdateRequest) -> Dict[str, Any]:
+        updates: Dict[str, Any] = {}
+        if payload.alias is not None:
+            updates["alias"] = payload.alias.strip()
+        if payload.active is not None:
+            updates["active"] = payload.active
+        if payload.environment is not None:
+            updates["environment"] = payload.environment.upper()
+        if payload.credentials:
+            updates["encrypted_credentials"] = encrypt_credentials(payload.credentials)
+            updates["masked_key"] = mask_secret(next(iter(payload.credentials.values()), ""))
+
+        if db_manager.connected and db_manager.db is not None:
+            await db_manager.db["broker_accounts"].update_one({"account_id": account_id}, {"$set": updates})
+            doc = await db_manager.db["broker_accounts"].find_one({"account_id": account_id}, {"_id": 0})
+            if not doc:
+                raise ValueError("Cuenta no encontrada en MongoDB Atlas.")
+            doc.pop("encrypted_credentials", None)
+            return doc
+
+        for acc in db_manager.memory_store["broker_accounts"]:
+            if acc["account_id"] == account_id:
+                acc.update(updates)
+                clean = dict(acc)
+                clean.pop("encrypted_credentials", None)
+                return clean
+        raise ValueError("Cuenta no encontrada.")
+
+    async def delete_account(self, account_id: str) -> None:
+        if db_manager.connected and db_manager.db is not None:
+            await db_manager.db["broker_accounts"].delete_one({"account_id": account_id})
+        else:
+            db_manager.memory_store["broker_accounts"] = [
+                a for a in db_manager.memory_store["broker_accounts"] if a["account_id"] != account_id
+            ]
+
+    async def verify_single_account(self, account_id: str) -> Dict[str, Any]:
+        if db_manager.connected and db_manager.db is not None:
+            doc = await db_manager.db["broker_accounts"].find_one({"account_id": account_id}, {"_id": 0})
+        else:
+            doc = next(
+                (a for a in db_manager.memory_store["broker_accounts"] if a["account_id"] == account_id),
+                None,
+            )
+        if not doc:
+            raise ValueError("Cuenta no encontrada.")
+
+        creds = decrypt_credentials(doc.get("encrypted_credentials", ""))
+        ok, info = await BrokerConnectorService.verify_and_fetch_balance(
+            doc.get("broker", "ALPACA"),
+            doc.get("environment", "DEMO"),
+            creds,
+        )
+        if not ok:
+            if db_manager.connected and db_manager.db is not None:
+                await db_manager.db["broker_accounts"].update_one(
+                    {"account_id": account_id},
+                    {"$set": {"connection_status": "ERROR_AUTH", "last_sync": utc_now_iso()}},
+                )
+            raise ValueError(info.get("error", "Falló la verificación."))
+
+        updates = {
+            "balance": info["balance"],
+            "equity": info["equity"],
+            "currency": info.get("currency", "USD"),
+            "connection_status": "CONECTADA",
+            "last_sync": utc_now_iso(),
+        }
+        if db_manager.connected and db_manager.db is not None:
+            await db_manager.db["broker_accounts"].update_one({"account_id": account_id}, {"$set": updates})
+        else:
+            doc.update(updates)
+
+        result = dict(doc)
+        result.update(updates)
+        result.pop("encrypted_credentials", None)
+        return result
+
+    # -------------------- CONFIGURACIÓN Y WATCHLIST --------------------
+
+    async def get_bot_settings(self) -> Dict[str, Any]:
+        defaults = BotSettingsPayload().model_dump()
+        if db_manager.connected and db_manager.db is not None:
+            doc = await db_manager.db["bot_settings"].find_one({"settings_id": "global"}, {"_id": 0})
+            if doc:
+                defaults.update(doc)
+        elif db_manager.memory_store["bot_settings"]:
+            defaults.update(db_manager.memory_store["bot_settings"][0])
+        return defaults
+
+    async def save_bot_settings(self, payload: BotSettingsPayload) -> Dict[str, Any]:
+        doc = payload.model_dump()
+        doc["settings_id"] = "global"
+        doc["updated_at"] = utc_now_iso()
+        if db_manager.connected and db_manager.db is not None:
+            await db_manager.db["bot_settings"].update_one(
+                {"settings_id": "global"},
+                {"$set": doc},
+                upsert=True,
+            )
+        else:
+            db_manager.memory_store["bot_settings"] = [doc]
+
+        if self.scheduler_started:
+            self.scheduler.reschedule_job(
+                "autonomous_scanner",
+                trigger="interval",
+                minutes=max(1, int(payload.scan_interval_minutes)),
+            )
+        return doc
+
+    async def list_watchlist(self) -> List[Dict[str, Any]]:
+        if db_manager.connected and db_manager.db is not None:
+            return await db_manager.db["watchlist"].find({}, {"_id": 0}).to_list(length=200)
+        return list(db_manager.memory_store["watchlist"])
+
+    async def add_watchlist_item(self, payload: WatchlistItemRequest) -> Dict[str, Any]:
+        item = {
+            "symbol": payload.symbol.upper().strip(),
+            "asset_class": payload.asset_class.upper(),
+            "timeframe": payload.timeframe,
+            "broker": payload.broker.upper(),
+            "enabled": payload.enabled,
+            "created_at": utc_now_iso(),
+        }
+        if db_manager.connected and db_manager.db is not None:
+            await db_manager.db["watchlist"].update_one(
+                {"symbol": item["symbol"], "timeframe": item["timeframe"]},
+                {"$set": item},
+                upsert=True,
+            )
+        else:
+            db_manager.memory_store["watchlist"] = [
+                w
+                for w in db_manager.memory_store["watchlist"]
+                if not (w["symbol"] == item["symbol"] and w["timeframe"] == item["timeframe"])
+            ]
+            db_manager.memory_store["watchlist"].append(item)
+        return item
+
+    async def remove_watchlist_item(self, symbol: str, timeframe: str) -> None:
+        sym = symbol.upper().strip()
+        if db_manager.connected and db_manager.db is not None:
+            await db_manager.db["watchlist"].delete_one({"symbol": sym, "timeframe": timeframe})
+        else:
+            db_manager.memory_store["watchlist"] = [
+                w
+                for w in db_manager.memory_store["watchlist"]
+                if not (w["symbol"] == sym and w["timeframe"] == timeframe)
+            ]
+
+    # -------------------- ANÁLISIS, EJECUCIÓN E HISTORIAL --------------------
+
+    async def analyze_market(self, payload: MarketAnalyzeRequest) -> Dict[str, Any]:
+        accounts = await self.list_accounts(refresh_balances=False)
+        target_broker = "ALPACA"
+        if payload.account_id != "ALL_ACTIVE":
+            acc = next((a for a in accounts if a["account_id"] == payload.account_id), None)
+            if acc:
+                target_broker = acc.get("broker", "ALPACA")
+        elif accounts:
+            target_broker = accounts[0].get("broker", "ALPACA")
+
+        candles = await BrokerConnectorService.fetch_market_ohlcv(
+            broker=target_broker,
+            symbol=payload.symbol,
+            timeframe=payload.timeframe,
+        )
+        smc_report = SMCQuantitativeAnalyzer.analyze_candles(
+            symbol=payload.symbol.upper().strip(),
+            timeframe=payload.timeframe,
+            candles=candles,
+        )
+        bot_cfg = await self.get_bot_settings()
+        ml_report = ml_neural_engine.predict_probability(
+            features=smc_report["features"],
+            model_type=bot_cfg.get("ml_model_type", "ENSEMBLE_LSTM_RF"),
+        )
+        approved, verdict_text, engine_used = await gemini_audit_service.audit_trade_signal(
+            symbol=payload.symbol.upper().strip(),
+            timeframe=payload.timeframe,
+            side=smc_report["suggested_side"],
+            smc_report=smc_report,
+            ml_report=ml_report,
+            risk_preview={"risk_usd": 0, "rr_ratio": smc_report["rr_ratio"]},
+        )
+        return {
+            "smc": smc_report,
+            "ml": ml_report,
+            "gemini": {
+                "approved": approved,
+                "verdict": verdict_text,
+                "engine": engine_used,
+            },
+        }
+
+    async def execute_trade(self, payload: TradeOrderRequest) -> Dict[str, Any]:
+        if db_manager.connected and db_manager.db is not None:
+            raw_accounts = await db_manager.db["broker_accounts"].find({}, {"_id": 0}).to_list(length=200)
+        else:
+            raw_accounts = list(db_manager.memory_store["broker_accounts"])
+
+        if not raw_accounts:
+            raise ValueError("No tienes cuentas registradas en MongoDB Atlas. Vincula primero una cuenta en la pestaña 'Mis Cuentas'.")
+
+        if payload.execution_mode == "MULTI_ACTIVE" or payload.account_id == "ALL_ACTIVE":
+            target_accounts = [a for a in raw_accounts if a.get("active", True)]
+        else:
+            target_accounts = [a for a in raw_accounts if a.get("account_id") == payload.account_id]
+
+        if not target_accounts:
+            raise ValueError("La cuenta seleccionada no existe o está pausada.")
+
+        bot_cfg = await self.get_bot_settings()
+        trades_history = await self.list_trades(limit=300)
+        total_equity = sum(float(a.get("equity") or a.get("balance") or 0.0) for a in target_accounts)
+
+        cb = RiskAndAllocationManager.check_daily_circuit_breaker(
+            trades=trades_history,
+            total_equity=total_equity,
+            max_daily_loss_pct=float(bot_cfg.get("max_daily_loss_pct", 4.0)),
+            max_open_trades=int(bot_cfg.get("max_open_trades", 5)),
+        )
+        if not cb["allowed"]:
+            raise ValueError(cb["reason"])
+
+        candles = await BrokerConnectorService.fetch_market_ohlcv(
+            broker=target_accounts[0].get("broker", "ALPACA"),
+            symbol=payload.symbol,
+            timeframe=payload.timeframe,
+        )
+        smc_report = SMCQuantitativeAnalyzer.analyze_candles(
+            symbol=payload.symbol.upper().strip(),
+            timeframe=payload.timeframe,
+            candles=candles,
+        )
+        entry_price = float(payload.limit_price) if (payload.order_type == "LIMIT" and payload.limit_price) else smc_report["current_price"]
+
+        if payload.side == "BUY" and payload.stop_loss >= entry_price:
+            raise ValueError(f"Para COMPRA (BUY), el Stop Loss ({payload.stop_loss}) debe ser menor al precio de entrada ({entry_price}).")
+        if payload.side == "SELL" and payload.stop_loss <= entry_price:
+            raise ValueError(f"Para VENTA (SELL), el Stop Loss ({payload.stop_loss}) debe ser mayor al precio de entrada ({entry_price}).")
+
+        ml_report = ml_neural_engine.predict_probability(
+            features=smc_report["features"],
+            model_type=bot_cfg.get("ml_model_type", "ENSEMBLE_LSTM_RF"),
+        )
+
+        if payload.require_gemini_approval:
+            approved, verdict_text, _ = await gemini_audit_service.audit_trade_signal(
+                symbol=payload.symbol.upper().strip(),
+                timeframe=payload.timeframe,
+                side=payload.side,
+                smc_report=smc_report,
+                ml_report=ml_report,
+                risk_preview={"risk_usd": payload.risk_value, "rr_ratio": smc_report["rr_ratio"]},
+            )
+            if not approved:
+                raise ValueError(f"Auditoría Gemini bloqueó la ejecución: {verdict_text}")
+
+        executed_records: List[Dict[str, Any]] = []
+        errors: List[str] = []
+
+        for acc in target_accounts:
+            calc = RiskAndAllocationManager.calculate_position_for_account(
+                account=acc,
+                entry_price=entry_price,
+                stop_loss=payload.stop_loss,
+                take_profit=payload.take_profit,
+                risk_mode=payload.risk_mode,
+                risk_value=payload.risk_value,
+                max_risk_pct_limit=float(bot_cfg.get("max_risk_per_trade_pct", 1.5)),
+            )
+            if not calc["valid"]:
+                errors.append(calc["reason"])
+                continue
+
+            creds = decrypt_credentials(acc.get("encrypted_credentials", ""))
+            broker_res = await BrokerConnectorService.submit_broker_order(
+                account=acc,
+                credentials=creds,
+                symbol=payload.symbol.upper().strip(),
+                side=payload.side,
+                qty=calc["units"],
+                order_type=payload.order_type,
+                limit_price=payload.limit_price,
+                stop_loss=payload.stop_loss,
+                take_profit=payload.take_profit,
+            )
+            if not broker_res.get("executed"):
+                errors.append(f"{acc.get('alias')}: {broker_res.get('error')}")
+                continue
+
+            trade_doc = {
+                "trade_id": f"trd-{uuid.uuid4().hex[:10]}",
+                "account_id": acc.get("account_id"),
+                "account_alias": acc.get("alias"),
+                "broker": acc.get("broker"),
+                "environment": acc.get("environment"),
+                "asset_class": payload.asset_class.upper(),
+                "symbol": payload.symbol.upper().strip(),
+                "timeframe": payload.timeframe,
+                "side": payload.side,
+                "order_type": payload.order_type,
+                "entry_price": round(entry_price, 5),
+                "stop_loss": round(payload.stop_loss, 5),
+                "take_profit": round(payload.take_profit, 5) if payload.take_profit else None,
+                "units": calc["units"],
+                "risk_usd": calc["risk_usd"],
+                "risk_pct": calc["effective_risk_pct"],
+                "rr_ratio": calc["rr_ratio"],
+                "ml_probability_pct": ml_report["probability_pct"],
+                "smc_structure": smc_report["smc_structure"],
+                "features": smc_report["features"],
+                "status": "OPEN",
+                "pnl_usd": 0.0,
+                "broker_order_id": broker_res.get("broker_order_id"),
+                "opened_at": utc_now_iso(),
+                "closed_at": None,
             }
-            combined = [u for u in user_leaderboard if not u.get("is_current_user")] + [user_entry]
-            combined.sort(key=lambda x: int(x.get("lp", 0)), reverse=True)
-            for idx, item in enumerate(combined, start=1):
-                item["rank_pos"] = idx
-            user_leaderboard = combined
+            delivery = await NotificationService.dispatch_trade_alert(trade_doc)
+            trade_doc["notifications"] = delivery
+
+            if db_manager.connected and db_manager.db is not None:
+                await db_manager.db["trades"].insert_one(dict(trade_doc))
+            else:
+                db_manager.memory_store["trades"].insert(0, dict(trade_doc))
+
+            executed_records.append(trade_doc)
+
+        if not executed_records and errors:
+            raise ValueError(" | ".join(errors))
 
         return {
-            "user_profile": profile,
-            "security": {
-                "pin_enabled": state["security"].get("pin_enabled", False),
-                "face_id_enabled": state["security"].get("face_id_enabled", False),
-                "failed_attempts": state["security"].get("failed_attempts", 0),
-                "max_attempts": settings.max_pin_attempts,
-                "locked": state["security"].get("locked", False),
-            },
-            "accounts": state.get("accounts", []),
-            "assets": state.get("assets", []),
-            "trades": state.get("trades", []),
-            "trade_ranking": trade_ranking,
-            "user_leaderboard": user_leaderboard,
-            "rank": rank_tier,
-            "notifications": state.get("notifications", []),
+            "executed_count": len(executed_records),
+            "trades": executed_records,
+            "warnings": errors,
         }
 
-    @staticmethod
-    def _mask_email(email: str) -> str:
-        if "@" not in email:
-            return email
-        user, domain = email.split("@", 1)
-        prefix = user[:2] if len(user) >= 2 else user[:1]
-        return f"{prefix}***@{domain}"
-
-    @staticmethod
-    def _compute_win_rate(trades: List[Dict[str, Any]]) -> str:
-        if not trades:
-            return "0.0%"
-        wins = sum(1 for t in trades if float(t.get("pnl_usd", 0.0)) > 0)
-        return f"{round((wins / len(trades)) * 100.0, 1)}%"
-
-    def register_gmail(self, gmail: str, display_name: Optional[str] = None) -> Dict[str, Any]:
-        clean_email = gmail.strip().lower()
-        if not clean_email.endswith("@gmail.com"):
-            raise ValueError("Debe ingresar una dirección válida de @gmail.com para registrarse.")
-        name = (display_name or clean_email.split("@")[0]).strip()
-        self._repo.get_state()["user_profile"] = {
-            "gmail": clean_email,
-            "display_name": name,
-            "avatar_nft": "NFT-TERROR-01 · Centinela del Abismo",
-        }
-        self._push_notification("GMAIL_LINKED", f"Perfil vinculado a {clean_email}. Listo para operar.", "ACCESO")
-        self._repo.save_state()
-        return self.get_full_snapshot()
-
-    def configure_security(self, pin: Optional[str], face_id_enabled: bool, disable_pin: bool = False) -> Dict[str, Any]:
-        sec = self._repo.get_state()["security"]
-        if disable_pin:
-            sec["pin_enabled"] = False
-            sec["pin_hash"] = None
-            sec["failed_attempts"] = 0
-            sec["locked"] = False
-        elif pin:
-            if len(pin.strip()) < 4:
-                raise ValueError("El PIN debe tener al menos 4 dígitos.")
-            sec["pin_enabled"] = True
-            sec["pin_hash"] = self._hash_pin(pin.strip())
-            sec["failed_attempts"] = 0
-            sec["locked"] = False
-        sec["face_id_enabled"] = bool(face_id_enabled)
-        self._push_notification("SECURITY_UPDATED", "Seguridad de acceso actualizada.", "SEGURIDAD")
-        self._repo.save_state()
-        return self.get_full_snapshot()
-
-    def verify_pin(self, pin: str) -> Dict[str, Any]:
-        sec = self._repo.get_state()["security"]
-        if not sec.get("pin_enabled"):
-            return {"unlocked": True, "snapshot": self.get_full_snapshot()}
-        if sec.get("locked"):
-            raise PermissionError("PIN bloqueado tras 10 intentos fallidos. Use la clave maestra 'Remy'.")
-        if self._hash_pin(pin.strip()) == sec.get("pin_hash"):
-            sec["failed_attempts"] = 0
-            sec["locked"] = False
-            self._repo.save_state()
-            return {"unlocked": True, "snapshot": self.get_full_snapshot()}
-
-        sec["failed_attempts"] = int(sec.get("failed_attempts", 0)) + 1
-        if sec["failed_attempts"] >= settings.max_pin_attempts:
-            sec["locked"] = True
-            self._push_notification(
-                "PIN_LOCKED",
-                "10 intentos fallidos. Bloqueo activo; use clave maestra 'Remy'.",
-                "ALERTA",
+    async def list_trades(self, limit: int = 100) -> List[Dict[str, Any]]:
+        if db_manager.connected and db_manager.db is not None:
+            return (
+                await db_manager.db["trades"]
+                .find({}, {"_id": 0})
+                .sort("opened_at", -1)
+                .to_list(length=limit)
             )
-        self._repo.save_state()
-        remaining = max(0, settings.max_pin_attempts - sec["failed_attempts"])
-        raise PermissionError(f"PIN incorrecto. Intentos restantes antes de bloqueo: {remaining}.")
+        return list(db_manager.memory_store["trades"][:limit])
 
-    def recover_with_master_key(self, master_key: str, new_pin: Optional[str] = None) -> Dict[str, Any]:
-        if master_key.strip() != settings.master_recovery_key:
-            raise PermissionError("Clave maestra de recuperación inválida.")
-        sec = self._repo.get_state()["security"]
-        sec["failed_attempts"] = 0
-        sec["locked"] = False
-        if new_pin and len(new_pin.strip()) >= 4:
-            sec["pin_hash"] = self._hash_pin(new_pin.strip())
-            sec["pin_enabled"] = True
-        self._push_notification("RECOVERY_OK", "Acceso recuperado con clave maestra 'Remy'.", "SEGURIDAD")
-        self._repo.save_state()
-        return self.get_full_snapshot()
+    async def close_trade(self, trade_id: str, exit_price: Optional[float] = None) -> Dict[str, Any]:
+        trades = await self.list_trades(limit=300)
+        trade = next((t for t in trades if t.get("trade_id") == trade_id), None)
+        if not trade:
+            raise ValueError("Operación no encontrada.")
+        if trade.get("status") != "OPEN":
+            return trade
 
-    def save_account(
-        self,
-        label: str,
-        broker: str,
-        mode: str,
-        balance: float,
-        api_key: Optional[str] = None,
-    ) -> Dict[str, Any]:
-        account = {
-            "id": f"acc_{str(uuid.uuid4())[:6]}",
-            "label": label.strip(),
-            "broker": broker.strip().upper(),
-            "mode": mode.strip().upper(),
-            "balance": round(float(balance), 2),
-            "bot_status": "GUARDADA · EN ESPERA",
-            "auto_started": False,
-            "encrypted_key_preview": self._repo.encrypt_secret(api_key or f"{broker}-demo-key")[:16] + "...",
-        }
-        self._repo.get_state()["accounts"].append(account)
-        self._push_notification(
-            "ACCOUNT_SAVED",
-            f"Cuenta '{account['label']}' guardada. Pulsa Operar para iniciar.",
-            "CUENTA",
+        candles = await BrokerConnectorService.fetch_market_ohlcv(
+            broker=trade.get("broker", "ALPACA"),
+            symbol=trade.get("symbol", "AAPL"),
+            timeframe=trade.get("timeframe", "15m"),
+            bars=20,
         )
-        self._repo.save_state()
-        return self.get_full_snapshot()
+        close_px = float(exit_price) if exit_price else float(candles[-1]["close"])
+        entry_px = float(trade["entry_price"])
+        units = float(trade["units"])
+        raw_pnl = (close_px - entry_px) * units if trade["side"] == "BUY" else (entry_px - close_px) * units
+        pnl_usd = round(raw_pnl, 2)
+        status_final = "WIN" if pnl_usd >= 0 else "LOSS"
 
-    def add_asset(self, symbol: str, account_id: str, sl_percent: Optional[float] = None) -> Dict[str, Any]:
-        clean_symbol = symbol.strip().upper()
-        if not clean_symbol:
-            raise ValueError("Ingrese un símbolo de activo válido (ej. BTC/USD, AAPL).")
-        accounts = self._repo.get_state().get("accounts", [])
-        resolved_account_id = account_id or (accounts[0]["id"] if accounts else "acc_default")
-
-        series = self._broker.get_price_series(clean_symbol, points=36)
-        ml_info = self._ml.score_asset(clean_symbol, series)
-        sl_pct = float(sl_percent) if sl_percent is not None else ml_info["suggested_sl_pct"]
-
-        asset = {
-            "id": f"ast_{str(uuid.uuid4())[:6]}",
-            "symbol": clean_symbol,
-            "account_id": resolved_account_id,
-            "status": BotAssetStatus.STANDBY.value,
-            "current_price": series[-1],
-            "sl_percent": sl_pct,
-            "ml_bias": ml_info["bias"],
-            "ml_confidence": ml_info["confidence"],
-            "series": series,
-            "position": None,
+        updates = {
+            "status": status_final,
+            "exit_price": round(close_px, 5),
+            "pnl_usd": pnl_usd,
+            "closed_at": utc_now_iso(),
         }
-        self._repo.get_state()["assets"].append(asset)
-        self._push_notification(
-            "ASSET_ADDED",
-            f"{clean_symbol} agregado en espera. Gráfico generado; pulsa Operar para activar.",
-            "ACTIVO",
-        )
-        self._repo.save_state()
-        return self.get_full_snapshot()
-
-    def _find_asset(self, asset_id: str) -> Dict[str, Any]:
-        for asset in self._repo.get_state().get("assets", []):
-            if asset["id"] == asset_id:
-                return asset
-        raise LookupError("Activo no encontrado.")
-
-    def start_asset_bot(self, asset_id: str, side: str = "LONG", size: float = 1.0) -> Dict[str, Any]:
-        asset = self._find_asset(asset_id)
-        entry_price = float(asset["current_price"])
-        sl_pct = float(asset.get("sl_percent", settings.default_sl_percent))
-        tp_pct = settings.default_tp_percent
-        normalized_side = TradeSide.SHORT.value if side.upper() == "SHORT" else TradeSide.LONG.value
-
-        if normalized_side == TradeSide.LONG.value:
-            stop_loss = round(entry_price * (1.0 - sl_pct / 100.0), 4)
-            take_profit = round(entry_price * (1.0 + tp_pct / 100.0), 4)
+        if db_manager.connected and db_manager.db is not None:
+            await db_manager.db["trades"].update_one({"trade_id": trade_id}, {"$set": updates})
         else:
-            stop_loss = round(entry_price * (1.0 + sl_pct / 100.0), 4)
-            take_profit = round(entry_price * (1.0 - tp_pct / 100.0), 4)
+            trade.update(updates)
 
-        asset["status"] = BotAssetStatus.IN_POSITION.value
-        asset["position"] = {
-            "side": normalized_side,
-            "size": float(size),
-            "entry_price": entry_price,
-            "current_price": entry_price,
-            "stop_loss": stop_loss,
-            "take_profit": take_profit,
-            "pnl_usd": 0.0,
-            "pnl_percent": 0.0,
-        }
-        for acc in self._repo.get_state().get("accounts", []):
-            if acc["id"] == asset.get("account_id"):
-                acc["bot_status"] = "OPERANDO"
-                acc["auto_started"] = True
+        updated_trades = await self.list_trades(limit=300)
+        ml_neural_engine.retrain_from_trades(updated_trades)
+        trade.update(updates)
+        return trade
 
-        self._push_notification(
-            "BOT_OPERATING",
-            f"{asset['symbol']} OPERANDO ({normalized_side}) · SL en {stop_loss}.",
-            "BOT",
-        )
-        self._repo.save_state()
-        return self.get_full_snapshot()
+    async def run_autonomous_cycle(self) -> Dict[str, Any]:
+        bot_cfg = await self.get_bot_settings()
+        if not bot_cfg.get("autonomous_enabled"):
+            return {"status": "PAUSED", "executed": 0}
 
-    def pause_asset_bot(self, asset_id: str) -> Dict[str, Any]:
-        asset = self._find_asset(asset_id)
-        asset["status"] = BotAssetStatus.PAUSED.value
-        self._push_notification(
-            "ASSET_PAUSED",
-            f"{asset['symbol']} en PAUSA independiente. Resto de activos sin cambios.",
-            "PAUSA",
-        )
-        self._repo.save_state()
-        return self.get_full_snapshot()
+        watchlist = [w for w in await self.list_watchlist() if w.get("enabled", True)]
+        if not watchlist:
+            return {"status": "NO_WATCHLIST", "executed": 0}
 
-    def close_and_rank_position(self, asset_id: str, simulated_pnl_usd: Optional[float] = None) -> Dict[str, Any]:
-        asset = self._find_asset(asset_id)
-        pos = asset.get("position") or {
-            "side": TradeSide.LONG.value,
-            "size": 1.0,
-            "entry_price": float(asset["current_price"]),
-            "current_price": float(asset["current_price"]) * 1.018,
-            "stop_loss": float(asset["current_price"]) * 0.988,
-            "take_profit": float(asset["current_price"]) * 1.026,
-            "pnl_usd": 42.5,
-            "pnl_percent": 1.8,
-        }
-        pnl_usd = (
-            float(simulated_pnl_usd)
-            if simulated_pnl_usd is not None
-            else float(pos.get("pnl_usd", 25.0))
-        )
-        respected_sl = pnl_usd > -120.0
-        lp_delta = self._ml.compute_lp_delta(pnl_usd, respected_sl)
-        trade_id = f"trd_{str(uuid.uuid4())[:6]}"
-        identity = self._rank_engine.assign_trade_identity(trade_id, pnl_usd, respected_sl)
+        min_conf = float(bot_cfg.get("min_confidence_pct", 72.0))
+        executed_total = 0
 
-        record = {
-            "trade_id": trade_id,
-            "symbol": asset["symbol"],
-            "account_id": asset.get("account_id", "acc_default"),
-            "side": pos.get("side", TradeSide.LONG.value),
-            "entry_price": pos.get("entry_price"),
-            "exit_price": pos.get("current_price"),
-            "stop_loss": pos.get("stop_loss"),
-            "take_profit": pos.get("take_profit"),
-            "size": pos.get("size", 1.0),
-            "pnl_usd": round(pnl_usd, 2),
-            "pnl_percent": pos.get("pnl_percent", 0.0),
-            "lp_delta": lp_delta,
-            "roast_title": identity["roast_title"],
-            "terror_nft_code": identity["terror_nft_code"],
-            "terror_nft_name": identity["terror_nft_name"],
-            "visual_motif": identity["visual_motif"],
-            "status": "CLOSED",
-        }
-        self._repo.get_state().setdefault("trades", []).append(record)
-        asset["position"] = None
-        asset["status"] = BotAssetStatus.STANDBY.value
+        for item in watchlist:
+            try:
+                analysis = await self.analyze_market(
+                    MarketAnalyzeRequest(
+                        account_id="ALL_ACTIVE",
+                        asset_class=item.get("asset_class", "ACCIONES"),
+                        symbol=item["symbol"],
+                        timeframe=item.get("timeframe", "15m"),
+                    )
+                )
+                prob = float(analysis["ml"]["probability_pct"])
+                if prob < min_conf:
+                    continue
+                if bot_cfg.get("require_gemini_audit", True) and not analysis["gemini"]["approved"]:
+                    continue
 
-        sign = "+" if lp_delta >= 0 else ""
-        self._push_notification(
-            "TRADE_CLOSED",
-            f"{asset['symbol']} cerrado (${pnl_usd:+.2f}) · {sign}{lp_delta} LP · {identity['roast_title'][:36]}.",
-            "RANKING",
-        )
-        self._repo.save_state()
-        return self.get_full_snapshot()
+                smc = analysis["smc"]
+                res = await self.execute_trade(
+                    TradeOrderRequest(
+                        execution_mode="MULTI_ACTIVE",
+                        account_id="ALL_ACTIVE",
+                        asset_class=item.get("asset_class", "ACCIONES"),
+                        symbol=item["symbol"],
+                        timeframe=item.get("timeframe", "15m"),
+                        side=smc["suggested_side"],
+                        order_type="MARKET",
+                        risk_mode="PERCENT",
+                        risk_value=float(bot_cfg.get("max_risk_per_trade_pct", 1.0)),
+                        stop_loss=float(smc["suggested_sl"]),
+                        take_profit=float(smc["suggested_tp"]),
+                        require_gemini_approval=False,
+                    )
+                )
+                executed_total += res.get("executed_count", 0)
+            except Exception as exc:
+                logger.info("Ciclo autónomo omitió %s: %s", item.get("symbol"), exc)
 
-    def delete_asset(self, asset_id: str) -> Dict[str, Any]:
-        assets = self._repo.get_state().get("assets", [])
-        target = self._find_asset(asset_id)
-        self._repo.get_state()["assets"] = [a for a in assets if a["id"] != asset_id]
-        self._push_notification(
-            "ASSET_DELETED",
-            f"Activo {target['symbol']} eliminado del panel de activos.",
-            "ACTIVO",
-        )
-        self._repo.save_state()
-        return self.get_full_snapshot()
+        return {"status": "COMPLETED", "executed": executed_total}
 
-    async def chat_with_gemini(
-        self, message: str, attachment: Optional[Dict[str, Any]] = None
-    ) -> Dict[str, Any]:
-        snapshot = self.get_full_snapshot()
-        context_payload = {
-            "assets": [
-                {
-                    "symbol": a["symbol"],
-                    "status": a["status"],
-                    "current_price": a["current_price"],
-                    "sl_percent": a["sl_percent"],
-                    "position": a.get("position"),
-                }
-                for a in snapshot["assets"]
-            ],
-            "trades": snapshot["trades"][-10:],
-            "rank": snapshot["rank"],
-        }
-        reply, engine = await self._gemini.ask_professional(message, context_payload, attachment)
-        return {"reply": reply, "engine": engine, "snapshot": snapshot}
+
+orchestrator = TradingOrchestrator()

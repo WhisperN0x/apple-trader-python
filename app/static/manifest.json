@@ -1,9 +1,11 @@
 {
-  "name": "Apple Trader v6.7 · Med-Psych",
+  "name": "Apple Trader Multi-Activo",
   "short_name": "AppleTrader",
+  "version": "7.0.0",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#090b10",
+  "theme_color": "#090b10",
+  "description": "Plataforma cuantitativa multi-activo y multi-cuenta con SMC, ML/Redes Neuronales y Gemini.",
   "icons": []
 }

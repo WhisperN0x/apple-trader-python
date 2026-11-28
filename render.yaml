@@ -1,35 +1,23 @@
 services:
   - type: web
-    name: apple-trader-python-bot
+    name: apple-trader-multi-asset
     runtime: python
     plan: starter
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /health
+    healthCheckPath: /api/health
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
-      - key: API_SECRET_KEY
-        generateValue: true
-      - key: FERNET_KEY
-        sync: false
       - key: MONGO_URI
         sync: false
-      - key: MONGO_DB_NAME
-        value: apple_trader_v6_7
+      - key: API_SECRET_KEY
+        sync: false
       - key: GEMINI_API_KEY
         sync: false
-      - key: GEMINI_FAST_MODEL
-        value: gemini-2.5-flash
-      - key: GEMINI_DEEP_MODEL
-        value: gemini-2.5-pro
       - key: TELEGRAM_BOT_TOKEN
         sync: false
       - key: TELEGRAM_CHAT_ID
-        sync: false
-      - key: TELEGRAM_WEBHOOK_SECRET
-        sync: false
-      - key: PUBLIC_BASE_URL
         sync: false
       - key: DISCORD_WEBHOOK_URL
         sync: false
@@ -37,23 +25,3 @@ services:
         sync: false
       - key: NOTION_DATABASE_ID
         sync: false
-      - key: AUTO_TRADE_ENABLED
-        value: "false"
-      - key: DAILY_PROFIT_TARGET_USD
-        value: "5.00"
-      - key: PROFIT_LOCK_RETENTION_RATIO
-        value: "0.80"
-      - key: DAILY_MAX_DRAWDOWN_PCT
-        value: "2.50"
-      - key: DAILY_MAX_DRAWDOWN_USD
-        value: "15.00"
-      - key: RISK_PER_TRADE_PCT
-        value: "1.00"
-      - key: SCAN_INTERVAL_SECONDS
-        value: "60"
-      - key: MED_PSYCH_GUARD_ENABLED
-        value: "true"
-      - key: MAX_PSYCH_DISTRESS_SCORE
-        value: "65.0"
-      - key: MIN_CLINICAL_TRIAGE_SCORE
-        value: "60.0"

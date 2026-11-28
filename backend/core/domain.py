@@ -1,76 +1,68 @@
-from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from enum import Enum
-from typing import List, Optional
+from typing import Any, Dict, List, Literal, Optional
+from pydantic import BaseModel, Field
 
 
-class BotAssetStatus(str, Enum):
-    STANDBY = "STANDBY"
-    RUNNING = "RUNNING"
-    PAUSED = "PAUSED"
-    IN_POSITION = "IN_POSITION"
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
-class TradeSide(str, Enum):
-    LONG = "LONG"
-    SHORT = "SHORT"
+class AccountCreateRequest(BaseModel):
+    alias: str = Field(..., min_length=2, max_length=60)
+    broker: Literal["ALPACA", "OANDA", "COINBASE", "KRAKEN"]
+    environment: Literal["DEMO", "REAL"] = "DEMO"
+    asset_classes: List[str] = Field(default_factory=lambda: ["ACCIONES", "CRIPTO"])
+    credentials: Dict[str, str] = Field(default_factory=dict)
+    active: bool = True
 
 
-@dataclass
-class LolRankTier:
-    name: str
-    division_label: str
-    min_lp: int
-    max_lp: Optional[int]
-    badge_color: str
+class AccountUpdateRequest(BaseModel):
+    alias: Optional[str] = None
+    active: Optional[bool] = None
+    environment: Optional[Literal["DEMO", "REAL"]] = None
+    credentials: Optional[Dict[str, str]] = None
 
 
-LOL_RANK_LADDER: List[LolRankTier] = [
-    LolRankTier("Hierro / Basura", "Sótano Tóxico", 0, 99, "#64748b"),
-    LolRankTier("Bronce", "Cazador de Sombras", 100, 249, "#b45309"),
-    LolRankTier("Plata", "Filo de Acero", 250, 449, "#94a3b8"),
-    LolRankTier("Oro", "Pulso Dorado", 450, 699, "#eab308"),
-    LolRankTier("Platino", "Cuchilla Nocturna", 700, 999, "#22d3ee"),
-    LolRankTier("Esmeralda", "Velo Esmeralda", 1000, 1399, "#10b981"),
-    LolRankTier("Diamante", "Cristal Letal", 1400, 1899, "#60a5fa"),
-    LolRankTier("Maestro / Gran Maestro", "Soberano del Abismo", 1900, 2499, "#c084fc"),
-    LolRankTier("Challenger", "Leyenda Absoluta", 2500, None, "#f43f5e"),
-]
+class MarketAnalyzeRequest(BaseModel):
+    account_id: str = "ALL_ACTIVE"
+    asset_class: str = "ACCIONES"
+    symbol: str = Field(..., min_length=1, max_length=30)
+    timeframe: Literal["1m", "5m", "15m", "1H", "4H", "1D"] = "15m"
 
 
-WIN_TERROR_TITLES = [
-    "El Exorcista de tu Saldo Rojo",
-    "La Motosierra del Spread",
-    "Drácula Chupándole el Pip al Mercado",
-    "El Fantasma que Nadie Vio Entrar (Pero Todos Vieron Cobrar)",
-]
+class TradeOrderRequest(BaseModel):
+    execution_mode: Literal["SINGLE", "MULTI_ACTIVE"] = "SINGLE"
+    account_id: str = "ALL_ACTIVE"
+    asset_class: str = "ACCIONES"
+    symbol: str = Field(..., min_length=1, max_length=30)
+    timeframe: Literal["1m", "5m", "15m", "1H", "4H", "1D"] = "15m"
+    side: Literal["BUY", "SELL"]
+    order_type: Literal["MARKET", "LIMIT"] = "MARKET"
+    limit_price: Optional[float] = None
+    risk_mode: Literal["PERCENT", "FIXED_USD"] = "PERCENT"
+    risk_value: float = Field(..., gt=0)
+    stop_loss: float = Field(..., gt=0)
+    take_profit: Optional[float] = Field(default=None, gt=0)
+    operator_state: Dict[str, Any] = Field(default_factory=dict)
+    require_gemini_approval: bool = True
 
-LOSS_TERROR_TITLES = [
-    "La Masacre de tu Sentido Común",
-    "El Zombie que Revivió Solo para Perder",
-    "La Maldición del 'A mí No Me Toca el Stop Loss'",
-    "El Payaso Asesino del Apalancamiento",
-]
+
+class BotSettingsPayload(BaseModel):
+    autonomous_enabled: bool = False
+    scan_interval_minutes: int = Field(default=5, ge=1, le=240)
+    ml_model_type: Literal["RANDOM_FOREST", "MLP_NEURAL", "ENSEMBLE_LSTM_RF"] = "ENSEMBLE_LSTM_RF"
+    min_confidence_pct: float = Field(default=72.0, ge=50.0, le=99.0)
+    max_risk_per_trade_pct: float = Field(default=1.5, ge=0.1, le=10.0)
+    max_daily_loss_pct: float = Field(default=4.0, ge=0.5, le=25.0)
+    max_open_trades: int = Field(default=5, ge=1, le=50)
+    require_gemini_audit: bool = True
+    allowed_start_hour_utc: int = Field(default=0, ge=0, le=23)
+    allowed_end_hour_utc: int = Field(default=23, ge=0, le=23)
 
 
-@dataclass
-class TradeRecord:
-    trade_id: str
-    symbol: str
-    account_id: str
-    side: TradeSide
-    entry_price: float
-    exit_or_current_price: float
-    stop_loss: float
-    take_profit: float
-    size: float
-    pnl_usd: float
-    pnl_percent: float
-    lp_delta: int
-    roast_title: str
-    terror_nft_code: str
-    terror_nft_name: str
-    status: str = "CLOSED"
-    ml_confidence: float = 0.75
-    gemini_note: str = ""
-    timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
+class WatchlistItemRequest(BaseModel):
+    symbol: str = Field(..., min_length=1, max_length=30)
+    asset_class: str = "ACCIONES"
+    timeframe: Literal["1m", "5m", "15m", "1H", "4H", "1D"] = "15m"
+    broker: str = "ALPACA"
+    enabled: bool = True

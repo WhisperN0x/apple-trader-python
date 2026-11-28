@@ -15,7 +15,7 @@ class SMCQuantitativeAnalyzer:
                 "symbol": symbol,
                 "timeframe": timeframe,
                 "current_price": last_close,
-                "smc_structure": "RANGO_CONSOLIDACION",
+                "smc_structure": "CONSOLIDACIÓN",
                 "bias": "NEUTRAL",
                 "pattern_mn": "SIN_PATRON_CLARO",
                 "atr": round(last_close * 0.01, 5),
@@ -23,7 +23,7 @@ class SMCQuantitativeAnalyzer:
                 "suggested_side": "BUY",
                 "suggested_sl": round(last_close * 0.988, 5),
                 "suggested_tp": round(last_close * 1.026, 5),
-                "rr_ratio": 2.17,
+                "rr_ratio": 2.2,
                 "features": [0.0, 1.0, 0.5, 0.0, 0.5],
             }
 
@@ -48,19 +48,18 @@ class SMCQuantitativeAnalyzer:
         ema_slow_now = float(df["ema_slow"].iloc[-1])
 
         if current_price > recent_high and ema_fast_now > ema_slow_now:
-            smc_structure = "BOS_ALCISTA (Quiebre de Estructura)"
+            smc_structure = "BOS Alcista"
             bias = "ALCISTA"
         elif current_price < recent_low and ema_fast_now < ema_slow_now:
-            smc_structure = "BOS_BAJISTA (Quiebre de Estructura)"
+            smc_structure = "BOS Bajista"
             bias = "BAJISTA"
         elif ema_fast_now > ema_slow_now:
-            smc_structure = "CHOCH_ALCISTA + Order Block Demanda"
+            smc_structure = "CHoCH Alcista · OB Demanda"
             bias = "ALCISTA"
         else:
-            smc_structure = "CHOCH_BAJISTA + Order Block Oferta"
+            smc_structure = "CHoCH Bajista · OB Oferta"
             bias = "BAJISTA"
 
-        # Detección geométrica de patrones M (doble techo) / W-N (doble suelo / impulso)
         tail = df["close"].iloc[-12:].to_numpy(dtype=float)
         mid = len(tail) // 2
         first_peak = float(np.max(tail[:mid]))
@@ -69,11 +68,11 @@ class SMCQuantitativeAnalyzer:
         second_trough = float(np.min(tail[mid:]))
 
         if bias == "ALCISTA" and second_trough >= first_trough * 0.996:
-            pattern_mn = "PATRON_N_ALCISTA (Mínimo Creciente)"
+            pattern_mn = "Patrón N Alcista"
         elif bias == "BAJISTA" and second_peak <= first_peak * 1.004:
-            pattern_mn = "PATRON_M_BAJISTA (Máximo Decreciente)"
+            pattern_mn = "Patrón M Bajista"
         else:
-            pattern_mn = "FVG_DESEQUILIBRIO_ACTIVO"
+            pattern_mn = "FVG Desequilibrio"
 
         suggested_side = "BUY" if bias == "ALCISTA" else "SELL"
         sl_dist = max(atr * 1.35, current_price * 0.004)

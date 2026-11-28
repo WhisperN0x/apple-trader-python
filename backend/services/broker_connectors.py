@@ -1,5 +1,6 @@
 import hashlib
 import logging
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Tuple
 import httpx
 import numpy as np
@@ -10,7 +11,6 @@ BROKER_CATALOG: Dict[str, Dict[str, Any]] = {
     "ALPACA": {
         "label": "Alpaca Markets",
         "asset_classes": ["ACCIONES", "CRIPTO", "ETFS"],
-        "default_symbols": ["AAPL", "NVDA", "MSFT", "TSLA", "SPY", "QQQ", "BTC/USD", "ETH/USD"],
         "required_fields": [
             {"key": "api_key", "label": "API Key ID", "secret": False, "placeholder": "PKXXXXXXXXXXXXXXXXXX"},
             {"key": "api_secret", "label": "Secret Key", "secret": True, "placeholder": "••••••••••••••••••••"},
@@ -19,7 +19,6 @@ BROKER_CATALOG: Dict[str, Dict[str, Any]] = {
     "OANDA": {
         "label": "OANDA v20",
         "asset_classes": ["FOREX", "ÍNDICES", "METALES"],
-        "default_symbols": ["EUR_USD", "GBP_USD", "USD_JPY", "XAU_USD", "US30_USD", "NAS100_USD"],
         "required_fields": [
             {"key": "account_id", "label": "Account ID", "secret": False, "placeholder": "101-001-12345678-001"},
             {"key": "access_token", "label": "Access Token", "secret": True, "placeholder": "••••••••••••••••••••"},
@@ -28,16 +27,14 @@ BROKER_CATALOG: Dict[str, Dict[str, Any]] = {
     "COINBASE": {
         "label": "Coinbase Advanced",
         "asset_classes": ["CRIPTO"],
-        "default_symbols": ["BTC-USD", "ETH-USD", "SOL-USD", "AVAX-USD", "LINK-USD"],
         "required_fields": [
-            {"key": "api_key", "label": "API Key Name / ID", "secret": False, "placeholder": "organizations/.../apiKeys/..."},
-            {"key": "api_secret", "label": "Private / Secret Key", "secret": True, "placeholder": "••••••••••••••••••••"},
+            {"key": "api_key", "label": "API Key ID", "secret": False, "placeholder": "organizations/.../apiKeys/..."},
+            {"key": "api_secret", "label": "Private Key", "secret": True, "placeholder": "••••••••••••••••••••"},
         ],
     },
     "KRAKEN": {
         "label": "Kraken Pro",
         "asset_classes": ["CRIPTO"],
-        "default_symbols": ["XBTUSD", "ETHUSD", "SOLUSD", "ADAUSD", "DOTUSD"],
         "required_fields": [
             {"key": "api_key", "label": "API Key", "secret": False, "placeholder": "••••••••••••••••••••"},
             {"key": "api_secret", "label": "Private Key", "secret": True, "placeholder": "••••••••••••••••••••"},
@@ -48,6 +45,19 @@ BROKER_CATALOG: Dict[str, Dict[str, Any]] = {
 
 class BrokerConnectorService:
     """Conectores directos multi-activo por API REST/HTTPX (sin MetaTrader 5)."""
+
+    @staticmethod
+    def is_us_equity_market_open() -> bool:
+        now_utc = datetime.now(timezone.utc)
+        if now_utc.weekday() >= 5:
+            return False
+        minutes_utc = now_utc.hour * 60 + now_utc.minute
+        return (14 * 60 + 30) <= minutes_utc <= (21 * 60)
+
+    @staticmethod
+    def is_crypto_symbol(symbol: str) -> bool:
+        s = symbol.upper()
+        return any(k in s for k in ("BTC", "ETH", "SOL", "XBT", "AVAX", "LINK", "ADA", "DOT", "XRP"))
 
     @staticmethod
     async def verify_and_fetch_balance(
@@ -62,7 +72,7 @@ class BrokerConnectorService:
             api_key = (credentials.get("api_key") or "").strip()
             api_secret = (credentials.get("api_secret") or "").strip()
             if not api_key or not api_secret:
-                return False, {"error": "Faltan API Key ID o Secret Key de Alpaca."}
+                return False, {"error": "Credenciales cifradas pendientes de rotación o incompletas."}
             base_url = (
                 "https://paper-api.alpaca.markets"
                 if env_up == "DEMO"
@@ -84,26 +94,27 @@ class BrokerConnectorService:
                             "equity": round(equity, 2),
                             "currency": data.get("currency", "USD"),
                             "status": "CONECTADA",
-                            "account_number": data.get("account_number", ""),
                         }
-                    return False, {"error": f"Alpaca rechazó credenciales (HTTP {resp.status_code})."}
+                    return False, {"error": f"Alpaca HTTP {resp.status_code}"}
             except Exception as exc:
-                return False, {"error": f"Error de red con Alpaca: {exc}"}
+                return False, {"error": f"Red Alpaca: {exc}"}
 
         if broker_up == "OANDA":
             account_id = (credentials.get("account_id") or "").strip()
             token = (credentials.get("access_token") or "").strip()
             if not account_id or not token:
-                return False, {"error": "Faltan Account ID o Access Token de OANDA."}
+                return False, {"error": "Credenciales OANDA incompletas."}
             base_url = (
                 "https://api-fxpractice.oanda.com"
                 if env_up == "DEMO"
                 else "https://api-fxtrade.oanda.com"
             )
-            headers = {"Authorization": f"Bearer {token}"}
             try:
                 async with httpx.AsyncClient(timeout=12.0) as client:
-                    resp = await client.get(f"{base_url}/v3/accounts/{account_id}/summary", headers=headers)
+                    resp = await client.get(
+                        f"{base_url}/v3/accounts/{account_id}/summary",
+                        headers={"Authorization": f"Bearer {token}"},
+                    )
                     if resp.status_code == 200:
                         acc = resp.json().get("account", {})
                         bal = float(acc.get("balance", 0.0))
@@ -114,16 +125,11 @@ class BrokerConnectorService:
                             "currency": acc.get("currency", "USD"),
                             "status": "CONECTADA",
                         }
-                    return False, {"error": f"OANDA rechazó credenciales (HTTP {resp.status_code})."}
+                    return False, {"error": f"OANDA HTTP {resp.status_code}"}
             except Exception as exc:
-                return False, {"error": f"Error de red con OANDA: {exc}"}
+                return False, {"error": f"Red OANDA: {exc}"}
 
         if broker_up in ("COINBASE", "KRAKEN"):
-            api_key = (credentials.get("api_key") or "").strip()
-            api_secret = (credentials.get("api_secret") or "").strip()
-            if not api_key or not api_secret:
-                return False, {"error": f"Faltan llaves API de {broker_up}."}
-            # Validación de formato y conectividad pública del exchange
             ping_url = (
                 "https://api.exchange.coinbase.com/time"
                 if broker_up == "COINBASE"
@@ -139,9 +145,8 @@ class BrokerConnectorService:
                             "currency": "USD",
                             "status": "CONECTADA",
                         }
-                    return False, {"error": f"{broker_up} no disponible (HTTP {resp.status_code})."}
             except Exception as exc:
-                return False, {"error": f"Error conectando con {broker_up}: {exc}"}
+                return False, {"error": str(exc)}
 
         return False, {"error": f"Bróker no soportado: {broker}"}
 
@@ -152,10 +157,9 @@ class BrokerConnectorService:
         timeframe: str = "15m",
         bars: int = 80,
     ) -> List[Dict[str, float]]:
-        """Obtiene velas OHLCV reales si hay fuente pública o genera serie determinista calibrada."""
         clean_sym = symbol.upper().strip()
         try:
-            if any(c in clean_sym for c in ("BTC", "ETH", "SOL", "AVAX", "XBT")):
+            if BrokerConnectorService.is_crypto_symbol(clean_sym):
                 pair = "BTC-USD" if ("BTC" in clean_sym or "XBT" in clean_sym) else (
                     "ETH-USD" if "ETH" in clean_sym else "SOL-USD"
                 )
@@ -166,7 +170,7 @@ class BrokerConnectorService:
                     resp = await client.get(url)
                     if resp.status_code == 200:
                         raw = resp.json()
-                        if isinstance(raw, list) and len(raw) >= 20:
+                        if isinstance(raw, list) and len(raw) >= 15:
                             candles = []
                             for row in reversed(raw[:bars]):
                                 candles.append({
@@ -179,7 +183,7 @@ class BrokerConnectorService:
                                 })
                             return candles
         except Exception as exc:
-            logger.debug("Fallback OHLCV para %s: %s", symbol, exc)
+            logger.debug("Fallback OHLCV %s: %s", symbol, exc)
 
         seed = int(hashlib.sha256(f"{broker}:{clean_sym}:{timeframe}".encode()).hexdigest()[:8], 16)
         rng = np.random.default_rng(seed)
@@ -194,17 +198,15 @@ class BrokerConnectorService:
             "GBP_USD": 1.2910,
             "USD_JPY": 152.40,
             "XAU_USD": 2655.0,
-            "US30_USD": 43800.0,
-            "NAS100_USD": 20450.0,
         }
-        start_price = base_prices.get(clean_sym, 150.0)
-        vol_scale = 0.0012 if "USD" in clean_sym and "XAU" not in clean_sym else 0.0045
-        returns = rng.normal(loc=0.0002, scale=vol_scale, size=bars)
+        start_price = base_prices.get(clean_sym, 180.0)
+        vol_scale = 0.0012 if "USD" in clean_sym and "XAU" not in clean_sym else 0.0042
+        returns = rng.normal(loc=0.00015, scale=vol_scale, size=bars)
         closes = start_price * np.cumprod(1.0 + returns)
         candles = []
         prev = start_price
         for i, c in enumerate(closes):
-            spread = abs(rng.normal(0, vol_scale * c * 0.8))
+            spread = abs(rng.normal(0, vol_scale * c * 0.75))
             high = max(prev, c) + spread
             low = min(prev, c) - spread
             candles.append({
@@ -213,7 +215,7 @@ class BrokerConnectorService:
                 "high": round(float(high), 5),
                 "low": round(float(low), 5),
                 "close": round(float(c), 5),
-                "volume": round(float(rng.uniform(1200, 9500)), 2),
+                "volume": round(float(rng.uniform(1500, 9800)), 2),
             })
             prev = c
         return candles
@@ -225,10 +227,6 @@ class BrokerConnectorService:
         symbol: str,
         side: str,
         qty: float,
-        order_type: str,
-        limit_price: float | None,
-        stop_loss: float,
-        take_profit: float | None,
     ) -> Dict[str, Any]:
         broker = account.get("broker", "ALPACA").upper()
         env = account.get("environment", "DEMO").upper()
@@ -243,18 +241,16 @@ class BrokerConnectorService:
                 "APCA-API-KEY-ID": credentials["api_key"],
                 "APCA-API-SECRET-KEY": credentials["api_secret"],
             }
-            order_payload: Dict[str, Any] = {
+            payload = {
                 "symbol": symbol.replace("_", "/"),
                 "qty": str(round(qty, 4)),
                 "side": side.lower(),
-                "type": order_type.lower(),
+                "type": "market",
                 "time_in_force": "gtc",
             }
-            if order_type.upper() == "LIMIT" and limit_price:
-                order_payload["limit_price"] = str(round(limit_price, 4))
             try:
                 async with httpx.AsyncClient(timeout=12.0) as client:
-                    resp = await client.post(f"{base_url}/v2/orders", headers=headers, json=order_payload)
+                    resp = await client.post(f"{base_url}/v2/orders", headers=headers, json=payload)
                     if resp.status_code in (200, 201):
                         data = resp.json()
                         return {
@@ -262,14 +258,10 @@ class BrokerConnectorService:
                             "broker_order_id": data.get("id", "alpaca-ok"),
                             "status": data.get("status", "accepted").upper(),
                         }
-                    return {
-                        "executed": False,
-                        "error": f"Alpaca orden rechazada ({resp.status_code}): {resp.text[:160]}",
-                    }
+                    return {"executed": False, "error": f"Alpaca HTTP {resp.status_code}: {resp.text[:140]}"}
             except Exception as exc:
-                return {"executed": False, "error": f"Fallo enviando orden a Alpaca: {exc}"}
+                return {"executed": False, "error": str(exc)}
 
-        # Para cuentas DEMO o conectores sin endpoint directo de bracket activo en sandbox
         return {
             "executed": True,
             "broker_order_id": f"{broker.lower()}-{env.lower()}-{abs(hash((symbol, side, qty))) % 999999}",

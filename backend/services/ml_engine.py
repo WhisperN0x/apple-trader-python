@@ -63,7 +63,6 @@ class HybridMLNeuralEngine:
             raw_prob = mlp_prob
             engine_label = "Red Neuronal MLP (24x12)"
         else:
-            # Ensamble ponderado secuencial + tabular
             seq_momentum_boost = float(np.tanh(features[3] * 0.4) * 0.06) if len(features) > 3 else 0.0
             raw_prob = (rf_prob * 0.45) + (mlp_prob * 0.55) + seq_momentum_boost
             engine_label = "Ensamble Neuronal MLP + Random Forest"

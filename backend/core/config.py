@@ -3,10 +3,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    app_name: str = "Apple Trader Multi-Activo"
-    app_version: str = "7.0.0"
+    app_name: str = "Apple Trader · Swiss Private Banking"
+    app_version: str = "8.0.0"
     mongo_uri: str = ""
-    mongo_db_name: str = "apple_trader"
+    mongo_db_name: str = "apple_trader_v6_7"
     api_secret_key: str = "apple-trader-default-secret-key"
     fernet_key: str = ""
     gemini_api_key: str = ""

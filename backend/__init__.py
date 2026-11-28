@@ -1,1 +1,1 @@
-"""Backend principal de Apple Trader Multi-Activo."""
+"""Backend principal Apple Trader v8.0."""

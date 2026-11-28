@@ -7,19 +7,33 @@ from fastapi import Header, HTTPException, status
 from backend.core.config import settings
 
 
-def _build_fernet(secret: str) -> Fernet:
+def _candidate_fernets() -> list[Fernet]:
+    fernets: list[Fernet] = []
     if settings.fernet_key:
         try:
-            return Fernet(settings.fernet_key.encode("utf-8"))
+            fernets.append(Fernet(settings.fernet_key.encode("utf-8")))
         except Exception:
             pass
-    digest = hashlib.sha256(secret.encode("utf-8")).digest()
-    key = base64.urlsafe_b64encode(digest)
-    return Fernet(key)
+    secrets = [
+        settings.api_secret_key,
+        "apple-trader-default-secret-key",
+        "universal-multi-trader-secret-key",
+        "apple_trader_secret_key",
+    ]
+    for sec in secrets:
+        if not sec:
+            continue
+        try:
+            digest = hashlib.sha256(sec.encode("utf-8")).digest()
+            fernets.append(Fernet(base64.urlsafe_b64encode(digest)))
+        except Exception:
+            continue
+    return fernets
 
 
 def encrypt_credentials(payload: Dict[str, Any]) -> str:
-    fernet = _build_fernet(settings.api_secret_key)
+    fernets = _candidate_fernets()
+    fernet = fernets[0]
     raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     return fernet.encrypt(raw).decode("utf-8")
 
@@ -27,11 +41,11 @@ def encrypt_credentials(payload: Dict[str, Any]) -> str:
 def decrypt_credentials(token: str) -> Dict[str, Any]:
     if not token:
         return {}
-    candidates = [settings.api_secret_key, "apple-trader-default-secret-key"]
-    for secret in candidates:
+    if isinstance(token, dict):
+        return token
+    for fernet in _candidate_fernets():
         try:
-            fernet = _build_fernet(secret)
-            decrypted = fernet.decrypt(token.encode("utf-8")).decode("utf-8")
+            decrypted = fernet.decrypt(str(token).encode("utf-8")).decode("utf-8")
             data = json.loads(decrypted)
             if isinstance(data, dict):
                 return data

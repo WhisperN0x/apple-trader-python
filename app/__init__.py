@@ -1,1 +1,1 @@
-"""Paquete de entrada compatibilizado para Render (`uvicorn app.main:app`)."""
+"""Punto de entrada compatibilizado con Render (`uvicorn app.main:app`)."""

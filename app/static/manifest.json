@@ -1,11 +1,11 @@
 {
-  "name": "Apple Trader Multi-Activo",
+  "name": "Apple Trader · Swiss Private Banking",
   "short_name": "AppleTrader",
-  "version": "7.0.0",
+  "version": "8.0.0",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#090b10",
-  "theme_color": "#090b10",
-  "description": "Plataforma cuantitativa multi-activo y multi-cuenta con SMC, ML/Redes Neuronales y Gemini.",
+  "background_color": "#05070b",
+  "theme_color": "#05070b",
+  "description": "Plataforma cuantitativa autónoma multi-activo con estética de Banca Privada Suiza.",
   "icons": []
 }

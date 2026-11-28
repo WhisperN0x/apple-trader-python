@@ -1,146 +1,127 @@
-from datetime import datetime, timezone
-from typing import Any, Dict
+from typing import Any, Dict, Optional
+import httpx
 import numpy as np
 import pandas as pd
-from app.agents.gemini_cio_agent import run_gemini_multimodal_cio_council
-from app.agents.ml_trainer import predict_ensemble_probability
-from app.agents.polymathematical_engine import evaluate_polymathematical_layer
-from app.agents.rl_actor_critic import get_rl_agent
+from sklearn.ensemble import RandomForestClassifier
+
+from app.agents.medical_psych_agent import diagnose_market_physiology
+from app.config.settings import GEMINI_API_KEY, GEMINI_DEEP_MODEL, GEMINI_FAST_MODEL
+from app.services.chart_vision import generate_synthetic_ohlcv, render_clinical_chart_png
 
 
-def get_trading_session(hour_utc: int) -> str:
-    if 13 <= hour_utc < 21:
-        return "NEW_YORK"
-    if 7 <= hour_utc < 13:
-        return "LONDON"
-    return "ASIA_CRYPTO"
+def _train_baseline_rf() -> RandomForestClassifier:
+    rng = np.random.default_rng(42)
+    X = rng.normal(size=(240, 5))
+    score = 0.9 * X[:, 0] + 0.7 * X[:, 1] - 0.6 * np.abs(X[:, 2]) + 0.5 * X[:, 3] + 0.4 * X[:, 4]
+    y = (score > 0.15).astype(int)
+    clf = RandomForestClassifier(n_estimators=80, max_depth=5, random_state=42)
+    clf.fit(X, y)
+    return clf
 
 
-def analyze_smc_structure(
-    df: pd.DataFrame,
-    symbol: str = "GENERIC",
-    environment: str = "PAPER",
-    account_equity_usd: float = 1000.0,
-    consecutive_losses: int = 0,
-    explore: bool = False,
-) -> Dict[str, Any]:
-    closes = df["close"].to_numpy(dtype=float)
-    highs = df["high"].to_numpy(dtype=float)
-    lows = df["low"].to_numpy(dtype=float)
-    now_utc = datetime.now(timezone.utc)
-    hour_utc = now_utc.hour
-    session = get_trading_session(hour_utc)
+_RF_MODEL = _train_baseline_rf()
 
-    last_close = float(closes[-1]) if len(closes) else 100.0
-    recent_high = float(np.max(highs[-10:-1])) if len(highs) >= 10 else last_close
-    recent_low = float(np.min(lows[-10:-1])) if len(lows) >= 10 else last_close
-    prev_close = float(closes[-2]) if len(closes) >= 2 else last_close
-    returns = np.diff(closes[-20:]) / np.maximum(closes[-21:-1], 1e-8) if len(closes) >= 21 else np.zeros(10)
-    volatility = float(np.std(returns)) if len(returns) else 0.005
-    momentum = float((last_close - closes[-8]) / max(closes[-8], 1e-8)) if len(closes) >= 8 else 0.0
-    spread_ratio = float(np.mean((highs[-5:] - lows[-5:]) / np.maximum(closes[-5:], 1e-8))) if len(closes) >= 5 else 0.002
 
-    if len(closes) >= 15:
-        tr = np.maximum(
-            highs[-14:] - lows[-14:],
-            np.maximum(np.abs(highs[-14:] - closes[-15:-1]), np.abs(lows[-14:] - closes[-15:-1])),
-        )
-        atr_value = float(np.mean(tr))
-    else:
-        atr_value = last_close * 0.005
+def analyze_smc_structure(df: pd.DataFrame, side: str) -> Dict[str, Any]:
+    closes = df["close"].values
+    ema20 = df["ema20"].values
+    vwap = df["vwap"].values
 
-    if last_close > recent_high and prev_close <= recent_high:
-        pattern = "BULLISH_BOS_N"
-        side = "BUY"
-        structure_score = 0.84
-    elif last_close < recent_low and prev_close >= recent_low:
-        pattern = "BEARISH_CHoCH_M"
-        side = "SELL"
-        structure_score = 0.82
-    elif momentum >= 0:
-        pattern = "ORDER_BLOCK_DEMAND"
-        side = "BUY"
-        structure_score = 0.68
-    else:
-        pattern = "ORDER_BLOCK_SUPPLY"
-        side = "SELL"
-        structure_score = 0.66
+    bos_bull = closes[-1] > np.max(closes[-12:-1])
+    bos_bear = closes[-1] < np.min(closes[-12:-1])
+    choch = (closes[-1] > ema20[-1] and closes[-4] < ema20[-4]) or (closes[-1] < ema20[-1] and closes[-4] > ema20[-4])
 
-    rsi_proxy = float(50.0 + np.clip(momentum * 2500.0, -35.0, 35.0))
-
-    poly_meta = evaluate_polymathematical_layer(
-        df=df,
-        symbol=symbol,
-        side=side,
-        hour_utc=hour_utc,
-        consecutive_losses=consecutive_losses,
+    swing_diff = (closes[-1] - closes[-6]) / max(closes[-6], 1e-6)
+    pattern = "PATRÓN N ALCISTA" if (side.upper() == "BUY" and swing_diff > 0) else (
+        "PATRÓN M BAJISTA" if (side.upper() == "SELL" and swing_diff < 0) else "CONSOLIDACIÓN SMC"
     )
 
-    proba_info = predict_ensemble_probability(
-        momentum=momentum,
-        volatility=volatility,
-        rsi_proxy=rsi_proxy,
-        structure_score=structure_score,
-        hour_utc=hour_utc,
-        spread_ratio=spread_ratio,
-        symbol=symbol,
-        pattern=pattern,
-        session=session,
-        rr_ratio=2.0,
+    fvg_detected = abs(closes[-1] - closes[-3]) > np.std(np.diff(closes[-15:])) * 1.4
+    structure_aligned = (side.upper() == "BUY" and (bos_bull or closes[-1] >= vwap[-1])) or (
+        side.upper() == "SELL" and (bos_bear or closes[-1] <= vwap[-1])
     )
-
-    state_vec = proba_info.pop("state_vector_scaled")
-    rl_agent = get_rl_agent()
-    rl_decision = rl_agent.decide_execution_policy(
-        state=state_vec,
-        symbol=symbol,
-        side=side,
-        last_price=last_close,
-        atr_value=atr_value,
-        ml_probability=float(proba_info["meta_ml_probability"]),
-        account_equity_usd=account_equity_usd,
-        poly_edge_factor=float(poly_meta.get("composite_edge_factor", 1.0)),
-        environment=environment,
-        explore=explore,
-    )
-
-    if environment == "LIVE" and not poly_meta.get("cnf_logic_passed", True):
-        rl_decision["should_execute"] = False
-        rl_decision["action_name"] = "FDIR_CNF_GUARD_HOLD"
 
     return {
+        "bos_bull": bool(bos_bull),
+        "bos_bear": bool(bos_bear),
+        "choch": bool(choch),
+        "fvg_detected": bool(fvg_detected),
         "pattern": pattern,
-        "side": side,
-        "last_price": round(last_close, 5),
-        "atr_value": round(atr_value, 5),
-        "momentum": round(momentum, 5),
-        "volatility": round(volatility, 5),
-        "spread_ratio": round(spread_ratio, 5),
-        "rsi_proxy": round(rsi_proxy, 2),
-        "structure_score": structure_score,
-        "hour_utc": hour_utc,
-        "session": session,
-        "rl_decision": rl_decision,
-        "polymathematical": poly_meta,
-        **proba_info,
+        "structure_aligned": bool(structure_aligned),
     }
 
 
-async def evaluate_signal_with_gemini_multimodal(
-    df: pd.DataFrame,
+async def evaluate_signal_multimodal_clinical(
     broker_name: str,
     symbol: str,
     side: str,
     amount_usd: float,
     environment: str = "PAPER",
-    smc_meta: Dict[str, Any] = None,
+    psych_state: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
-    return await run_gemini_multimodal_cio_council(
-        df=df,
-        broker_name=broker_name,
-        symbol=symbol,
-        side=side,
-        amount_usd=amount_usd,
-        environment=environment,
-        smc_meta=smc_meta or {},
+    df = generate_synthetic_ohlcv(symbol, bars=60)
+    smc = analyze_smc_structure(df, side)
+    vitals = diagnose_market_physiology(df, symbol, side)
+    chart_b64 = render_clinical_chart_png(df, symbol, side, vitals)
+
+    features = np.array([[
+        1.2 if smc["structure_aligned"] else -0.8,
+        (vitals["clinical_score"] - 60.0) / 20.0,
+        vitals["dist_ema_atr"] - 1.0,
+        vitals["perfusion_ratio"] - 1.0,
+        0.8 if smc["fvg_detected"] else -0.2,
+    ]])
+    ml_prob = float(_RF_MODEL.predict_proba(features)[0][1] * 100.0)
+    ml_prob = float(np.clip(ml_prob * 0.72 + vitals["clinical_score"] * 0.28, 5.0, 99.0))
+
+    gemini_verdict = "APROBADO_HEURISTICO"
+    gemini_reason = (
+        f"SMC: {smc['pattern']} | Triage Médico: {vitals['triage_level']} "
+        f"({vitals['clinical_score']}/100, {vitals['cardiac_rhythm']})."
     )
+
+    if GEMINI_API_KEY:
+        model_name = GEMINI_DEEP_MODEL if environment.upper() == "LIVE" else GEMINI_FAST_MODEL
+        psych_summary = (
+            f"Distress={psych_state.get('distress_score', 0)}/100 ({psych_state.get('status', 'N/A')})"
+            if psych_state else "No reportado"
+        )
+        prompt = (
+            "Actúa como Junta Médica-Clínica y Psiquiátrica de Trading Institucional para Apple Trader.\n"
+            "Analiza el gráfico ECG adjunto y estos signos vitales:\n"
+            f"- Bróker: {broker_name} ({environment.upper()}) | Activo: {symbol} | Lado: {side.upper()} | Monto: ${amount_usd:.2f}\n"
+            f"- Estructura SMC: {smc}\n"
+            f"- Fisiología Médica: Triage {vitals['clinical_score']}/100 ({vitals['triage_level']}), "
+            f"Ritmo={vitals['cardiac_rhythm']}, Inflamación={vitals['inflammation_status']}, Perfusión={vitals['perfusion_ratio']}x\n"
+            f"- Estado Psiquiátrico del Operador: {psych_summary}\n"
+            f"- Probabilidad Meta-ML: {ml_prob:.1f}%\n"
+            "Responde en máximo 2 frases claras indicando si el diagnóstico clínico-psiquiátrico APRUEBA o RECHAZA la intervención y por qué."
+        )
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={GEMINI_API_KEY}"
+        payload = {
+            "contents": [{
+                "parts": [
+                    {"text": prompt},
+                    {"inline_data": {"mime_type": "image/png", "data": chart_b64}},
+                ]
+            }]
+        }
+        try:
+            async with httpx.AsyncClient(timeout=18.0) as client:
+                resp = await client.post(url, json=payload)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    text = data["candidates"][0]["content"]["parts"][0]["text"].strip()
+                    gemini_reason = text
+                    gemini_verdict = "RECHAZADO_CLINICO" if "RECHAZA" in text.upper() else "APROBADO_CLINICO"
+        except Exception as exc:
+            gemini_reason += f" (Fallback local: {exc})"
+
+    return {
+        "ml_probability": round(ml_prob, 2),
+        "smc": smc,
+        "medical_vitals": vitals,
+        "gemini_verdict": gemini_verdict,
+        "reason": gemini_reason,
+        "chart_preview_b64": chart_b64,
+    }

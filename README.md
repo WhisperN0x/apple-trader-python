@@ -1,11 +1,5 @@
-# Apple Trader v6.6 — Zero-Loss Production Edition (Persistencia Total en MongoDB Atlas + Telegram Webhook + Gemini Multimodal CIO + Meta-ML + Deep RL)
+# Apple Trader v6.7 · Visión Médica & Psiquiátrica (Python FastAPI)
 
-Arquitectura completa en **Python 3.11+ (FastAPI + Uvicorn + APScheduler + Motor MongoDB + Scikit-Learn + NumPy + Pandas + Matplotlib + Google Gemini Multimodal + Fernet AES-256)** diseñada para sobrevivir reinicios, redeploys y *spin-downs* en Render sin perder ni un solo estado operativo:
-
-1. **Persistencia Total en MongoDB Atlas (`app/config/state_store.py`):**
-   - Guarda y restaura en cada arranque: Rankings **ELO** por activo, Pico Diario y Piso del **Trailing Profit Lock**, estado persistente de **`auto_trade_enabled` (Kill-Switch)**, pesos de la **Red Neuronal Online + Meta-ML**, pesos del **Deep RL (`Dueling DQN + Actor-Critic`)**, promociones `PAPER -> LIVE`, posiciones abiertas y cooldown anti-duplicados.
-2. **Webhook Bidireccional de Telegram + Copiloto Gemini (`app/services/telegram_bot.py`):**
-   - Control total desde el chat de Telegram (`/estado`, `/pausar`, `/reanudar`, `/postmortem`, `/elo`, `/ayuda` o cualquier pregunta en lenguaje natural respondida por Gemini con telemetría real).
-   - Auto-registro del webhook en Telegram al arrancar si `PUBLIC_BASE_URL` está configurada en Render.
-3. **Motor de Reconciliación de Posiciones Abiertas + Anti-Duplicados (`app/brokers/executor.py` y `app/main.py`):**
-   - Impide abrir dos posiciones simultáneas idénticas sobre el mismo activo y cuenta, y sincroniza órdenes/posiciones abiertas en Alpaca/OANDA con registro exacto de PnL realizado.
+Sistema de trading algorítmico multi-activo y multi-cuenta en Python (`FastAPI`, `Scikit-Learn`, `Motor MongoDB`, `Fernet AES-256`, `Matplotlib`, `Gemini Multimodal`) con:
+- **Visión Médica del Mercado (`diagnose_market_physiology` + ECG Clínico PNG):** Evalúa ritmo cardíaco del precio (sinusal, taquicardia, bradicardia, fibrilación/whipsaw), perfusión de volumen, inflamación (sobreextensión vs EMA20/VWAP) y triage clínico de 0 a 100 antes de operar.
+- **Guardia Psiquiátrica y Conductual (`evaluate_trader_psychiatric_state`):** Monitorea telemetría de *revenge trading*, escalada impulsiva de tamaño tras pérdidas, hiperactividad operativa y check-in emocional (sueño, ansiedad, fatiga, impulsividad), ajustando automáticamente la dosis (100%, 50% o bloqueo terapéutico).

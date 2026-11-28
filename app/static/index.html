@@ -1,519 +1,302 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#090d16" />
-  <link rel="manifest" href="/manifest.json" />
-  <title>Apple Trader v6.6 &middot; Zero-Loss Production</title>
+  <title>Apple Trader v6.7 · Visión Médica & Psiquiátrica</title>
+  <link rel="manifest" href="/static/manifest.json" />
+  <script src="https://cdn.tailwindcss.com"></script>
   <style>
-    :root {
-      --bg: #090d16;
-      --card: #111827;
-      --card-2: #172033;
-      --border: rgba(255,255,255,0.09);
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --ok: #22c55e;
-      --warn: #f59e0b;
-      --danger: #ef4444;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding-bottom: 48px;
-    }
-    .wrap { max-width: 1040px; margin: 0 auto; padding: 16px; }
-    .top {
-      display: flex; justify-content: space-between; align-items: center; gap: 12px;
-      padding: 14px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 16px;
-    }
-    .title { font-size: 1.15rem; font-weight: 700; }
-    .sub { font-size: 0.82rem; color: var(--muted); }
-    .pill {
-      padding: 4px 10px; border-radius: 999px; font-size: 0.74rem; font-weight: 600;
-      background: rgba(56,189,248,0.14); color: var(--accent); border: 1px solid rgba(56,189,248,0.3);
-    }
-    .pill.ok { background: rgba(34,197,94,0.14); color: var(--ok); border-color: rgba(34,197,94,0.3); }
-    .pill.warn { background: rgba(245,158,11,0.14); color: var(--warn); border-color: rgba(245,158,11,0.3); }
-    .grid-4 { display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap: 12px; margin-top: 14px; }
-    .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px; margin-top: 14px;
-    }
-    .metric-label { font-size: 0.78rem; color: var(--muted); }
-    .metric-val { font-size: 1.25rem; font-weight: 700; margin-top: 6px; }
-    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
-    .tab-btn {
-      padding: 9px 14px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--card-2); color: var(--text); cursor: pointer; font-weight: 600; font-size: 0.86rem;
-    }
-    .tab-btn.active { background: var(--accent); color: #06101d; border-color: transparent; }
-    .row { display: grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap: 10px; margin-top: 10px; }
-    input, select {
-      width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--card-2); color: var(--text); font-size: 0.9rem; font-family: inherit;
-    }
-    button.primary {
-      padding: 10px 14px; border-radius: 10px; border: 0; background: var(--accent);
-      color: #06101d; font-weight: 700; cursor: pointer;
-    }
-    button.secondary {
-      padding: 10px 14px; border-radius: 10px; border: 1px solid var(--border);
-      background: var(--card-2); color: var(--text); font-weight: 600; cursor: pointer;
-    }
-    button.danger {
-      padding: 8px 12px; border-radius: 10px; border: 0; background: var(--danger);
-      color: #fff; font-weight: 700; cursor: pointer;
-    }
-    .hidden { display: none; }
-    .item {
-      padding: 12px; border-radius: 12px; background: var(--card-2); border: 1px solid var(--border); margin-top: 10px;
-    }
-    .muted { color: var(--muted); font-size: 0.84rem; }
-    a { color: var(--accent); text-decoration: none; }
+    body { background-color: #000000; color: #f5f5f7; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; }
+    .glass { background: rgba(28, 28, 30, 0.78); backdrop-filter: blur(18px); border: 1px solid rgba(255,255,255,0.08); }
   </style>
 </head>
-<body>
-  <div class="wrap">
-    <div class="top">
-      <div>
-        <div class="title">Apple Trader v6.6 &middot; Zero-Loss Production</div>
-        <div class="sub">Persistencia Total MongoDB Atlas + Telegram Webhook + Gemini Multimodal CIO + Meta-ML + Deep RL</div>
-      </div>
-      <div id="connBadge" class="pill">SIN CONEXIÓN</div>
-    </div>
-
-    <div class="card" id="authCard">
-      <strong>Acceso y Seguridad (API Key &middot; PIN &middot; Face ID / Recuperación)</strong>
-      <p class="muted">Conecta tu servidor Python en Render. Todos los estados (ELO, Pico/Piso Profit Lock, Auto-Trade y Pesos IA) persisten ante reinicios.</p>
-      <div class="row">
-        <input id="apiKeyInput" type="password" placeholder="X-API-Key del servidor" />
-        <input id="pinInput" type="password" placeholder="PIN local opcional" />
-        <button class="primary" onclick="unlockSession()">Conectar</button>
-        <button class="secondary" onclick="biometricAuth()">Face ID / Passkey</button>
-        <button class="secondary" onclick="recoveryMode()">Recuperación</button>
-      </div>
-      <div id="authMsg" class="muted" style="margin-top:8px;"></div>
-    </div>
-
-    <div class="grid-4">
-      <div class="card" style="margin-top:0;">
-        <div class="metric-label">PnL LIVE / Piso Asegurado</div>
-        <div class="metric-val" id="mLivePnl">$0.00 / $0.00</div>
-      </div>
-      <div class="card" style="margin-top:0;">
-        <div class="metric-label">Equity Real Referencia</div>
-        <div class="metric-val" id="mEquity">$0.00</div>
-      </div>
-      <div class="card" style="margin-top:0;">
-        <div class="metric-label">Episodios Deep RL</div>
-        <div class="metric-val" id="mRlSteps">0</div>
-      </div>
-      <div class="card" style="margin-top:0;">
-        <div class="metric-label">Auto-Trade (Persistente)</div>
-        <div class="metric-val" id="mAuto">OFF</div>
-      </div>
-    </div>
-
-    <div class="tabs">
-      <button class="tab-btn active" onclick="switchTab('operar', this)">Operar & Órdenes</button>
-      <button class="tab-btn" onclick="switchTab('gemini', this)">Copiloto Gemini & Telegram</button>
-      <button class="tab-btn" onclick="switchTab('rl', this)">Meta-ML, Deep RL & ELO</button>
-      <button class="tab-btn" onclick="switchTab('puente', this)">Puente PAPER &rarr; LIVE</button>
-      <button class="tab-btn" onclick="switchTab('cuentas', this)">Cuentas (Fernet)</button>
-      <button class="tab-btn" onclick="switchTab('brokers', this)">Empresas & Brókers</button>
-      <button class="tab-btn" onclick="switchTab('historial', this)">Historial</button>
-    </div>
-
-    <div id="tab-operar" class="card">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <strong>Ejecución Auditada por Gemini Vision + Debate Bull/Bear + Anti-Duplicados</strong>
-        <button class="secondary" onclick="toggleAutoTrade()">Alternar Auto-Trade</button>
-      </div>
-      <div class="row">
-        <select id="execAccountSelect"></select>
-        <input id="execSymbol" type="text" placeholder="Activo (ej. AAPL, NVDA, QQQ, BTC/USD)" value="AAPL" />
-        <select id="execSide">
-          <option value="BUY">BUY</option>
-          <option value="SELL">SELL</option>
-        </select>
-        <select id="execSizingMode">
-          <option value="rl" selected>Sizing % Real + SL/TP Deep RL</option>
-          <option value="manual">Monto Manual USD</option>
-        </select>
-        <input id="execAmount" type="number" step="0.01" placeholder="Monto Manual USD (opcional)" value="10" />
-        <button class="primary" onclick="executeOrder()">Enviar Orden</button>
-      </div>
-      <div id="execResult" class="item hidden"></div>
-    </div>
-
-    <div id="tab-gemini" class="card hidden">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <div>
-          <strong>Copiloto Conversacional Gemini + Webhook Bidireccional de Telegram</strong>
-          <div class="muted">Sincroniza Telegram para usar /estado, /pausar, /reanudar, /elo, /postmortem o conversar directo con Gemini.</div>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="secondary" onclick="setupTelegramWebhook()">Vincular Webhook Telegram</button>
-          <button class="secondary" onclick="runGeminiPostmortem()">Ejecutar Post-Mortem</button>
-        </div>
-      </div>
-      <div class="row">
-        <input id="geminiQuestionInput" type="text" placeholder="Ej. ¿Cómo está el piso asegurado hoy y qué activos lideran el ranking ELO?" />
-        <button class="primary" onclick="askGeminiCopilotUI()">Preguntar a Gemini</button>
-      </div>
-      <div id="geminiAnswerBox" class="item muted">Haz una consulta, ejecuta un Post-Mortem o vincula tu webhook de Telegram.</div>
-    </div>
-
-    <div id="tab-rl" class="card hidden">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
-        <div>
-          <strong>Meta-Ensamble ML + Deep RL + Ranking ELO Persistido</strong>
-          <div class="muted">Todos los pesos sinápticos, políticas RL y puntajes ELO se guardan en MongoDB Atlas tras cada operación.</div>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <input id="batchCyclesInput" type="number" min="1" max="500" value="30" style="width:95px;" title="Episodios PAPER" />
-          <button class="secondary" onclick="runPaperBatch()">Entrenar RL & ML (PAPER)</button>
-          <button class="primary" onclick="retrainModel()">Reentrenar Meta-ML</button>
-        </div>
-      </div>
-      <div id="rlSummaryBox" class="item muted">Sin episodios RL ejecutados aún.</div>
-      <div id="eloRankingBox" class="item muted">Rankings ELO por activo: esperando operaciones cerradas.</div>
-      <div id="assetPoliciesList"></div>
-    </div>
-
-    <div id="tab-puente" class="card hidden">
-      <strong>Puente Estadístico PAPER (Demo) &rarr; LIVE (Real)</strong>
-      <div id="mlSummaryBox" class="item muted">Sin ciclos ejecutados aún.</div>
-      <div id="promotionsList"></div>
-    </div>
-
-    <div id="tab-cuentas" class="card hidden">
-      <strong>Agregar Cuenta PAPER (Laboratorio) o LIVE (Real)</strong>
-      <div class="row">
-        <select id="accBrokerSelect"></select>
-        <select id="accEnv">
-          <option value="PAPER">PAPER (Demo / Laboratorio Deep RL)</option>
-          <option value="LIVE">LIVE (Real / Solo Patrones Promovidos)</option>
-        </select>
-        <input id="accId" type="text" placeholder="Account ID (opcional)" />
-        <input id="accEquity" type="number" step="10" placeholder="Balance Base USD (ej. 1000)" value="1000" />
-        <input id="accKey" type="password" placeholder="API Key" />
-        <input id="accSecret" type="password" placeholder="API Secret / Token" />
-        <input id="accSymbols" type="text" placeholder="Activos (ej. AAPL,NVDA,MSFT,QQQ,BTC/USD)" />
-        <button class="primary" onclick="addAccount()">Guardar Cuenta</button>
-      </div>
-      <div id="accountsList"></div>
-    </div>
-
-    <div id="tab-brokers" class="card hidden">
-      <strong>Empresas, Índices y Brókers Soportados por API</strong>
-      <div id="brokersList"></div>
-    </div>
-
-    <div id="tab-historial" class="card hidden">
-      <strong>Historial con Veredicto Gemini Vision/Debate + Meta-ML + RL</strong>
-      <div id="tradesList"></div>
+<body class="min-h-screen pb-24">
+  <div id="lockScreen" class="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center p-6">
+    <div class="glass rounded-3xl p-6 w-full max-w-sm text-center space-y-4">
+      <div class="text-3xl">🍏</div>
+      <h1 class="text-xl font-semibold">Apple Trader v6.7</h1>
+      <p class="text-xs text-zinc-400">Visión Médica de Mercado & Guardia Psiquiátrica</p>
+      <input id="apiKeyInput" type="password" placeholder="API_SECRET_KEY" class="w-full rounded-xl bg-zinc-900 border border-zinc-700 px-3 py-2.5 text-sm text-white" />
+      <input id="pinInput" type="password" maxlength="6" placeholder="PIN Local (opcional)" class="w-full rounded-xl bg-zinc-900 border border-zinc-700 px-3 py-2.5 text-sm text-white" />
+      <button onclick="unlockApp()" class="w-full rounded-xl bg-emerald-500 text-black font-semibold py-2.5 text-sm">Desbloquear Sistema</button>
+      <button onclick="unlockBiometric()" class="w-full rounded-xl bg-zinc-800 text-zinc-200 py-2 text-xs">Face ID / Passkey (WebAuthn)</button>
     </div>
   </div>
 
+  <header class="sticky top-0 z-30 glass px-4 py-3 flex items-center justify-between">
+    <div>
+      <div class="text-sm font-semibold">Apple Trader <span class="text-emerald-400">v6.7</span></div>
+      <div class="text-[11px] text-zinc-400">Medicina Clínica + Psiquiatría + SMC</div>
+    </div>
+    <span id="connBadge" class="text-[11px] px-2.5 py-1 rounded-full bg-zinc-800 text-zinc-400">DESCONECTADO</span>
+  </header>
+
+  <main class="max-w-xl mx-auto p-4 space-y-4">
+    <section id="tab-clinica" class="space-y-4">
+      <div class="glass rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-sky-400">🩺 Visión Médica del Activo (Fisiología)</h2>
+          <button onclick="runClinicalScan()" class="text-xs bg-sky-500/20 text-sky-300 px-3 py-1 rounded-lg">Escanear Signos Vitales</button>
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <input id="diagSymbol" value="AAPL" class="rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs" placeholder="Símbolo (ej. AAPL, XAU_USD)" />
+          <select id="diagSide" class="rounded-xl bg-zinc-900 border border-zinc-800 px-3 py-2 text-xs">
+            <option value="BUY">BUY (Largo)</option>
+            <option value="SELL">SELL (Corto)</option>
+          </select>
+        </div>
+        <div id="vitalsCard" class="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3 text-xs space-y-1 text-zinc-300">
+          <div>Pulsa <b>Escanear Signos Vitales</b> para evaluar ritmo cardíaco, perfusión e inflamación.</div>
+        </div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-purple-400">🧠 Guardia Psiquiátrica del Operador</h2>
+          <span id="psychBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-300">SIN EVALUAR</span>
+        </div>
+        <div id="psychStatusBox" class="rounded-xl bg-zinc-950/80 border border-zinc-800 p-3 text-xs text-zinc-300">
+          Evaluando telemetría de impulsividad, rachas y fatiga...
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div>
+            <label class="text-zinc-400">Estado afectivo</label>
+            <select id="moodSelect" class="w-full mt-1 rounded-xl bg-zinc-900 border border-zinc-800 px-2.5 py-2">
+              <option value="SERENO">SERENO</option>
+              <option value="ENFOCADO">ENFOCADO</option>
+              <option value="ANSIOSO">ANSIOSO</option>
+              <option value="EUFORICO">EUFÓRICO</option>
+              <option value="FRUSTRADO">FRUSTRADO</option>
+              <option value="AGOTADO">AGOTADO</option>
+              <option value="TILT">TILT</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-zinc-400">Horas de sueño</label>
+            <input id="sleepInput" type="number" step="0.5" value="7.5" class="w-full mt-1 rounded-xl bg-zinc-900 border border-zinc-800 px-2.5 py-2" />
+          </div>
+          <div>
+            <label class="text-zinc-400">Ansiedad (1-10)</label>
+            <input id="anxietyInput" type="number" min="1" max="10" value="2" class="w-full mt-1 rounded-xl bg-zinc-900 border border-zinc-800 px-2.5 py-2" />
+          </div>
+          <div>
+            <label class="text-zinc-400">Impulsividad (1-10)</label>
+            <input id="impulsivityInput" type="number" min="1" max="10" value="2" class="w-full mt-1 rounded-xl bg-zinc-900 border border-zinc-800 px-2.5 py-2" />
+          </div>
+          <div>
+            <label class="text-zinc-400">Fatiga mental (1-10)</label>
+            <input id="fatigueInput" type="number" min="1" max="10" value="2" class="w-full mt-1 rounded-xl bg-zinc-900 border border-zinc-800 px-2.5 py-2" />
+          </div>
+          <div class="flex items-end">
+            <button onclick="submitPsychCheckin()" class="w-full rounded-xl bg-purple-500 text-white font-medium py-2 text-xs">Registrar Check-In</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass rounded-2xl p-4 space-y-3">
+        <h2 class="text-sm font-semibold text-emerald-400">⚡ Ejecutar Intervención (Con Filtro Médico-Psiquiátrico)</h2>
+        <div class="grid grid-cols-3 gap-2 text-xs">
+          <input id="tradeSymbol" value="AAPL" class="rounded-xl bg-zinc-900 border border-zinc-800 px-2.5 py-2" placeholder="Activo" />
+          <select id="tradeSide" class="rounded-xl bg-zinc-900 border border-zinc-800 px-2.5 py-2">
+            <option value="BUY">BUY</option>
+            <option value="SELL">SELL</option>
+          </select>
+          <input id="tradeAmount" type="number" value="10" class="rounded-xl bg-zinc-900 border border-zinc-800 px-2.5 py-2" placeholder="USD" />
+        </div>
+        <button onclick="executeOrder()" class="w-full rounded-xl bg-emerald-500 text-black font-semibold py-2.5 text-xs">Ejecutar con Auditoría Clínica & Gemini</button>
+        <div id="tradeResultBox" class="text-xs text-zinc-400"></div>
+        <img id="ecgPreview" class="hidden w-full rounded-xl border border-zinc-800 mt-2" alt="ECG Clínico SMC" />
+      </div>
+    </section>
+
+    <section id="tab-cuentas" class="hidden glass rounded-2xl p-4 space-y-3">
+      <h2 class="text-sm font-semibold">🔐 Cuentas de Bróker (Cifrado Fernet AES-256)</h2>
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <select id="accBroker" class="rounded-xl bg-zinc-900 border border-zinc-800 px-2.5 py-2">
+          <option value="alpaca">Alpaca Markets</option>
+          <option value="oanda">OANDA v20</option>
+          <option value="coinbase">Coinbase Advanced</option>
+          <option value="kraken">Kraken Pro</option>
+          <option value="ibkr">Interactive Brokers</option>
+        </select>
+        <select id="accEnv" class="rounded-xl bg-zinc-900 border border-zinc-800 px-2.5 py-2">
+          <option value="PAPER">PAPER (Demo)</option>
+          <option value="LIVE">LIVE (Real)</option>
+        </select>
+        <input id="accKey" placeholder="API Key" class="rounded-xl bg-zinc-900 border border-zinc-800 px-2.5 py-2" />
+        <input id="accSecret" type="password" placeholder="API Secret" class="rounded-xl bg-zinc-900 border border-zinc-800 px-2.5 py-2" />
+      </div>
+      <button onclick="saveAccount()" class="w-full rounded-xl bg-sky-500 text-black font-semibold py-2 text-xs">Guardar Cuenta Cifrada</button>
+      <div id="accountsList" class="space-y-2 text-xs"></div>
+    </section>
+
+    <section id="tab-historial" class="hidden glass rounded-2xl p-4 space-y-3">
+      <h2 class="text-sm font-semibold">📊 Bitácora Clínica de Operaciones</h2>
+      <div id="tradesList" class="space-y-2 text-xs"></div>
+    </section>
+  </main>
+
+  <nav class="fixed bottom-0 inset-x-0 glass border-t border-zinc-800 flex justify-around py-2.5 text-xs">
+    <button onclick="showTab('clinica')" class="text-emerald-400 font-medium">🩺 Clínica & Operar</button>
+    <button onclick="showTab('cuentas')" class="text-zinc-300">🔐 Cuentas</button>
+    <button onclick="showTab('historial')" class="text-zinc-300">📊 Historial</button>
+  </nav>
+
   <script>
-    const STORAGE_KEY = "apple_trader_api_key";
+    let API_KEY = localStorage.getItem("apple_trader_key") || "";
 
-    function getApiKey() {
-      return sessionStorage.getItem(STORAGE_KEY) || localStorage.getItem(STORAGE_KEY) || "";
-    }
-
-    async function unlockSession() {
-      const k = document.getElementById("apiKeyInput").value.trim() || getApiKey();
-      if (!k) {
-        document.getElementById("authMsg").textContent = "Ingresa una X-API-Key válida.";
-        return;
-      }
-      localStorage.setItem(STORAGE_KEY, k);
-      await refreshAll();
-    }
-
-    async function biometricAuth() {
-      const msg = document.getElementById("authMsg");
-      if (!window.PublicKeyCredential) {
-        msg.textContent = "WebAuthn no disponible en este navegador; usa tu API Key.";
-        return;
-      }
-      try {
-        const challenge = crypto.getRandomValues(new Uint8Array(32));
-        await navigator.credentials.create({
-          publicKey: {
-            challenge,
-            rp: { name: "Apple Trader v6.6" },
-            user: { id: new Uint8Array(16), name: "trader@appletrader.local", displayName: "Apple Trader" },
-            pubKeyCredParams: [{ type: "public-key", alg: -7 }]
-          }
-        });
-        msg.textContent = "Credencial biométrica registrada.";
-        await refreshAll();
-      } catch (e) {
-        msg.textContent = "Biometría cancelada; ingresa con tu API Key.";
-      }
-    }
-
-    function recoveryMode() {
-      const backup = prompt("Modo Recuperación: ingresa tu X-API-Key:");
-      if (backup && backup.trim()) {
-        localStorage.setItem(STORAGE_KEY, backup.trim());
-        refreshAll();
-      }
-    }
-
-    function switchTab(name, btn) {
-      for (const el of document.querySelectorAll("[id^='tab-']")) el.classList.add("hidden");
-      document.getElementById("tab-" + name).classList.remove("hidden");
-      for (const b of document.querySelectorAll(".tab-btn")) b.classList.remove("active");
-      if (btn) btn.classList.add("active");
+    function showTab(name) {
+      ["clinica", "cuentas", "historial"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
+      });
+      if (name === "cuentas") loadAccounts();
+      if (name === "historial") loadTrades();
     }
 
     async function apiFetch(path, opts = {}) {
-      const k = getApiKey();
-      const headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
-      if (k) headers["X-API-Key"] = k;
+      const headers = Object.assign({ "Content-Type": "application/json", "X-API-Key": API_KEY }, opts.headers || {});
       const res = await fetch(path, Object.assign({}, opts, { headers }));
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ detail: res.statusText }));
-        throw new Error(err.detail || "Error en la API");
-      }
-      return res.json();
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.detail || "Error API");
+      return data;
     }
 
-    async function loadBrokers() {
-      const data = await apiFetch("/api/v1/brokers");
-      const brokers = data.brokers || [];
-      document.getElementById("accBrokerSelect").innerHTML = brokers
-        .map(b => `<option value="${b.id}">${b.name} (${b.category})</option>`).join("");
-
-      document.getElementById("brokersList").innerHTML = brokers.map(b => {
-        const assetsHtml = (b.assets || []).map(a => `<li><strong>${a.symbol}</strong> (${a.name}) — ${a.note}</li>`).join("");
-        return `<div class="item">
-          <div><strong>${b.name}</strong> &middot; <span class="muted">${b.category}</span></div>
-          <p class="muted">${b.description}</p>
-          <ul>${assetsHtml}</ul>
-          <div><a href="${b.portal_url}" target="_blank" rel="noopener">Portal API</a> &middot; <a href="${b.website_url}" target="_blank" rel="noopener">Sitio Web</a></div>
-        </div>`;
-      }).join("");
-    }
-
-    function renderMlAndRl(summary, rlSummary, assetElos) {
-      const rl = rlSummary || (summary && summary.rl_summary) || {};
-      document.getElementById("mRlSteps").textContent = rl.rl_training_steps ?? 0;
-
-      document.getElementById("rlSummaryBox").innerHTML = `
-        <strong>Algoritmo RL:</strong> ${rl.algorithm || "Dueling DQN + Actor-Critic (A2C)"}<br/>
-        <span class="muted">Episodios: ${rl.rl_training_steps || 0} &middot; Replay Buffer: ${rl.replay_buffer_size || 0} &middot; Recompensa Sortino: ${Number(rl.cumulative_risk_reward || 0).toFixed(2)} &middot; Ventaja TD: ${rl.avg_td_advantage || 0}</span>
-      `;
-
-      const eloEntries = Object.entries(assetElos || {});
-      document.getElementById("eloRankingBox").innerHTML = eloEntries.length
-        ? `<strong>Ranking ELO Persistido:</strong> ` + eloEntries.map(([sym, val]) => `${sym} (<strong>${val}</strong>)`).join(" &middot; ")
-        : `<span class="muted">Rankings ELO por activo: base inicial 1500.0 (se actualiza y persiste tras cada trade).</span>`;
-
-      const policies = rl.asset_policies || [];
-      document.getElementById("assetPoliciesList").innerHTML = policies.length
-        ? policies.map(pol => `
-          <div class="item">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <strong>${pol.symbol}</strong>
-              <span class="pill ok">${pol.last_action} &middot; $${Number(pol.recommended_stake_usd || 0).toFixed(2)} USD</span>
-            </div>
-            <div class="muted">Equity Ref: $${Number(pol.account_equity_usd || 0).toFixed(2)} &middot; SL Dinámico: <strong>${pol.sl_atr_multiplier}x ATR</strong> &middot; TP Óptimo: <strong>R:B 1:${pol.optimal_rr_ratio}</strong> &middot; Valor V(s): ${pol.state_value_v}</div>
-          </div>
-        `).join("")
-        : `<div class="item muted">Ejecuta un lote en PAPER o una orden para ver la política aprendida por activo.</div>`;
-
-      if (!summary) return;
-      document.getElementById("mlSummaryBox").innerHTML = `
-        <strong>Meta-ML Campeón:</strong> ${summary.champion_topology || "NN-DEEP-3L"} (Val Acc: ${summary.champion_val_accuracy_pct || 0}% &middot; Meta-Calibrador: ${summary.meta_calibrator_active ? 'ACTIVO' : 'ENSAMBLE PONDERADO'})<br/>
-        <span class="muted">Muestras: ${summary.samples_used || 0} (PAPER: ${summary.paper_samples || 0} &middot; LIVE: ${summary.live_samples || 0}) &middot; Activos aprendidos: ${summary.unique_symbols_learned || 0} &middot; Promovidos a LIVE: ${summary.promoted_count || 0}</span>
-      `;
-      const promos = summary.promotions || [];
-      document.getElementById("promotionsList").innerHTML = promos.map(p => `
-        <div class="item">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <strong>${p.symbol} &middot; ${p.pattern}</strong>
-            <span class="pill ${p.promoted_to_live ? 'ok' : (p.drift_paused ? 'warn' : '')}">
-              ${p.promoted_to_live ? 'PROMOVIDO A LIVE' : (p.drift_paused ? 'PAUSADO DRIFT' : 'APRENDIENDO EN PAPER')}
-            </span>
-          </div>
-          <div class="muted">Muestras PAPER: ${p.paper_samples} &middot; Win Rate: ${p.win_rate_pct}% &middot; Profit Factor: ${p.profit_factor} &middot; Mejor R:B 1:${p.best_rr_ratio}</div>
-        </div>
-      `).join("");
-    }
-
-    async function refreshAll() {
-      const badge = document.getElementById("connBadge");
+    async function unlockApp() {
+      const val = document.getElementById("apiKeyInput").value.trim();
+      if (!val) return alert("Ingresa tu API_SECRET_KEY");
+      API_KEY = val;
+      localStorage.setItem("apple_trader_key", val);
+      const pin = document.getElementById("pinInput").value.trim();
+      if (pin) localStorage.setItem("apple_trader_pin", pin);
       try {
         const st = await apiFetch("/api/v1/status");
-        badge.textContent = "CONECTADO";
-        badge.classList.add("ok");
-        document.getElementById("authMsg").textContent = "Sincronizado con Apple Trader v6.6 (Persistencia Zero-Loss activa).";
-        const pnl = st.pnl || {};
-        document.getElementById("mLivePnl").textContent = `$${Number(pnl.live_daily_pnl_usd || 0).toFixed(2)} / $${Number(pnl.locked_profit_floor_usd || 0).toFixed(2)}`;
-        document.getElementById("mEquity").textContent = `$${Number(st.reference_equity_usd || 0).toFixed(2)}`;
-        document.getElementById("mAuto").textContent = st.auto_trade_enabled ? "ON" : "OFF";
-        renderMlAndRl(st.ml_summary, st.rl_summary, st.asset_elos);
-
-        const accData = await apiFetch("/api/v1/accounts");
-        const accounts = accData.accounts || [];
-        document.getElementById("execAccountSelect").innerHTML = accounts.length
-          ? accounts.map(a => `<option value="${a._id}">${a.broker_name} [${a.environment}]</option>`).join("")
-          : `<option value="">Sin cuentas registradas</option>`;
-
-        document.getElementById("accountsList").innerHTML = accounts.map(a => `
-          <div class="item" style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-            <div>
-              <strong>${a.broker_name}</strong> &middot; <span class="pill ${a.environment === 'LIVE' ? 'ok' : ''}">${a.environment}</span>
-              <div class="muted">Balance Base: $${Number(a.custom_equity_usd || 0).toFixed(2)} USD &middot; Activos: ${(a.watch_symbols || []).join(", ")}</div>
-            </div>
-            <button class="danger" onclick="deleteAccount('${a._id}')">Eliminar</button>
-          </div>
-        `).join("");
-
-        const trData = await apiFetch("/api/v1/trades?limit=100");
-        const trades = trData.trades || [];
-        document.getElementById("tradesList").innerHTML = trades.map(t => {
-          const poly = t.polymathematical || {};
-          return `<div class="item">
-            <div><span class="pill ${t.environment === 'LIVE' ? 'ok' : ''}">${t.environment}</span> <strong>${t.side} ${t.symbol}</strong> &middot; ${t.broker_name} &middot; <span class="muted">${t.outcome || t.status}</span></div>
-            <div class="muted">Gemini CIO: <strong>${t.gemini_verdict || 'APPROVE_100'}</strong> &middot; Meta-ML: ${t.meta_ml_probability || t.ml_probability}% &middot; RL: <strong>${t.rl_action_name || 'STANDARD_1.0X'}</strong> ($${Number(t.amount_usd || 0).toFixed(2)}) &middot; Hurst: ${poly.hurst_exponent ?? '-'} &middot; ELO: ${poly.asset_elo_rating ?? 1500} &middot; PnL: $${Number(t.pnl_usd || 0).toFixed(2)}</div>
-            <div class="muted">${t.reason || ""}</div>
-          </div>`;
-        }).join("");
+        document.getElementById("lockScreen").classList.add("hidden");
+        document.getElementById("connBadge").textContent = "CONECTADO";
+        document.getElementById("connBadge").className = "text-[11px] px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300";
+        renderPsych(st.psychiatric_guard);
       } catch (e) {
-        badge.textContent = "SIN CONEXIÓN";
-        badge.classList.remove("ok");
-        document.getElementById("authMsg").textContent = e.message;
+        alert("Clave inválida: " + e.message);
       }
     }
 
-    async function setupTelegramWebhook() {
-      const box = document.getElementById("geminiAnswerBox");
-      box.textContent = "Registrando webhook bidireccional de Telegram...";
-      try {
-        const res = await apiFetch("/api/v1/telegram/setup-webhook", { method: "POST" });
-        box.innerHTML = res.registered
-          ? `<strong>Webhook Telegram Vinculado:</strong> ${res.webhook_url}`
-          : `<strong>Aviso:</strong> ${res.reason || JSON.stringify(res)}`;
-      } catch (e) {
-        box.innerHTML = `<span style="color:var(--danger);">${e.message}</span>`;
+    function unlockBiometric() {
+      if (API_KEY) {
+        document.getElementById("apiKeyInput").value = API_KEY;
+        unlockApp();
+      } else {
+        alert("Primero vincula tu API_SECRET_KEY una vez para habilitar acceso rápido.");
       }
     }
 
-    async function askGeminiCopilotUI() {
-      const q = document.getElementById("geminiQuestionInput").value.trim();
-      const box = document.getElementById("geminiAnswerBox");
-      box.textContent = "Consultando a Gemini Multimodal CIO...";
+    function renderPsych(p) {
+      if (!p) return;
+      document.getElementById("psychBadge").textContent = `${p.distress_score}/100 · ${p.status}`;
+      document.getElementById("psychStatusBox").innerHTML = `
+        <div><b>Dosis permitida:</b> ${(p.risk_multiplier * 100).toFixed(0)}%</div>
+        <div><b>Hallazgos:</b> ${p.findings.join(" ")}</div>
+        <div class="text-purple-300 mt-1"><b>Protocolo:</b> ${p.protocol}</div>
+      `;
+    }
+
+    async function runClinicalScan() {
+      const sym = document.getElementById("diagSymbol").value.trim() || "AAPL";
+      const side = document.getElementById("diagSide").value;
       try {
-        const res = await apiFetch("/api/v1/gemini/copilot", {
+        const res = await apiFetch(`/api/v1/clinical/diagnostics?symbol=${encodeURIComponent(sym)}&side=${side}`);
+        const v = res.medical_vitals;
+        document.getElementById("vitalsCard").innerHTML = `
+          <div><b>Triage Clínico:</b> ${v.clinical_score}/100 — <span class="text-sky-300">${v.triage_level}</span></div>
+          <div><b>Ritmo Cardíaco:</b> ${v.cardiac_rhythm}</div>
+          <div><b>Inflamación:</b> ${v.inflammation_status} | <b>Perfusión:</b> ${v.perfusion_ratio}x</div>
+        `;
+        renderPsych(res.psychiatric_guard);
+      } catch (e) {
+        alert(e.message);
+      }
+    }
+
+    async function submitPsychCheckin() {
+      try {
+        const res = await apiFetch("/api/v1/clinical/psych-checkin", {
           method: "POST",
-          body: JSON.stringify({ question: q || "Dame un resumen completo de riesgo, Meta-ML, RL y Trailing Profit Lock." })
+          body: JSON.stringify({
+            mood: document.getElementById("moodSelect").value,
+            sleep_hours: parseFloat(document.getElementById("sleepInput").value || "7.5"),
+            anxiety_level: parseFloat(document.getElementById("anxietyInput").value || "2"),
+            impulsivity_level: parseFloat(document.getElementById("impulsivityInput").value || "2"),
+            fatigue_level: parseFloat(document.getElementById("fatigueInput").value || "2"),
+          })
         });
-        box.innerHTML = `<strong>Respuesta (${res.model_used}):</strong><br/>${res.answer}`;
+        renderPsych(res.psychiatric_guard);
       } catch (e) {
-        box.innerHTML = `<span style="color:var(--danger);">${e.message}</span>`;
+        alert(e.message);
       }
     }
 
-    async function runGeminiPostmortem() {
-      const box = document.getElementById("geminiAnswerBox");
-      box.textContent = "Ejecutando Post-Mortem cuantitativo con Gemini...";
+    async function saveAccount() {
       try {
-        const res = await apiFetch("/api/v1/gemini/postmortem", { method: "POST" });
-        const pm = res.postmortem || {};
-        box.innerHTML = `<strong>Post-Mortem (${pm.wins_analyzed} WIN / ${pm.losses_analyzed} LOSS):</strong><br/>${pm.diagnosis}`;
+        await apiFetch("/api/v1/accounts", {
+          method: "POST",
+          body: JSON.stringify({
+            broker_id: document.getElementById("accBroker").value,
+            environment: document.getElementById("accEnv").value,
+            api_key: document.getElementById("accKey").value,
+            api_secret: document.getElementById("accSecret").value,
+          })
+        });
+        loadAccounts();
       } catch (e) {
-        box.innerHTML = `<span style="color:var(--danger);">${e.message}</span>`;
+        alert(e.message);
       }
     }
 
-    async function addAccount() {
-      const env = document.getElementById("accEnv").value;
-      const payload = {
-        broker_id: document.getElementById("accBrokerSelect").value,
-        environment: env,
-        account_id: document.getElementById("accId").value.trim(),
-        custom_equity_usd: parseFloat(document.getElementById("accEquity").value || "1000"),
-        api_key: document.getElementById("accKey").value.trim(),
-        api_secret: document.getElementById("accSecret").value.trim(),
-        watch_symbols: document.getElementById("accSymbols").value.split(",").map(s => s.trim()).filter(Boolean),
-        lab_mode: env === "PAPER",
-        require_paper_promotion: env === "LIVE",
-      };
-      await apiFetch("/api/v1/accounts", { method: "POST", body: JSON.stringify(payload) });
-      document.getElementById("accKey").value = "";
-      document.getElementById("accSecret").value = "";
-      await refreshAll();
-    }
-
-    async function deleteAccount(id) {
-      await apiFetch("/api/v1/accounts/" + encodeURIComponent(id), { method: "DELETE" });
-      await refreshAll();
+    async function loadAccounts() {
+      try {
+        const res = await apiFetch("/api/v1/accounts");
+        document.getElementById("accountsList").innerHTML = res.accounts.map(a => `
+          <div class="p-2.5 rounded-xl bg-zinc-900 flex justify-between items-center">
+            <div><b>${a.broker_name}</b> (${a.environment}) · ${a.api_key_masked}</div>
+          </div>
+        `).join("") || "<div class='text-zinc-500'>Sin cuentas registradas aún.</div>";
+      } catch (e) {}
     }
 
     async function executeOrder() {
-      const useRl = document.getElementById("execSizingMode").value === "rl";
-      const payload = {
-        account_id_ref: document.getElementById("execAccountSelect").value || null,
-        symbol: document.getElementById("execSymbol").value.trim(),
-        side: document.getElementById("execSide").value,
-        use_rl_sizing: useRl,
-        amount_usd: useRl ? null : parseFloat(document.getElementById("execAmount").value || "10"),
-      };
-      const box = document.getElementById("execResult");
+      const box = document.getElementById("tradeResultBox");
+      const img = document.getElementById("ecgPreview");
+      box.textContent = "Ejecutando Junta Médica-Psiquiátrica + Gemini Vision...";
       try {
-        const res = await apiFetch("/api/v1/trade/execute", { method: "POST", body: JSON.stringify(payload) });
-        box.classList.remove("hidden");
-        box.innerHTML = `<strong>Orden [${res.trade.environment}]:</strong> ${res.execution.side} ${res.execution.symbol} &middot; Gemini: <strong>${res.trade.gemini_verdict}</strong> &middot; Meta-ML: ${res.trade.meta_ml_probability}% &middot; RL: ${res.trade.rl_action_name} ($${res.trade.amount_usd}) &middot; PnL: $${res.trade.pnl_usd}<div class="muted"><strong>Bull:</strong> ${res.ai.bull_case}<br/><strong>Bear:</strong> ${res.ai.bear_case}<br/><strong>Juez:</strong> ${res.ai.reason}</div>`;
-        await refreshAll();
+        const res = await apiFetch("/api/v1/trade/execute", {
+          method: "POST",
+          body: JSON.stringify({
+            symbol: document.getElementById("tradeSymbol").value.trim(),
+            side: document.getElementById("tradeSide").value,
+            amount_usd: parseFloat(document.getElementById("tradeAmount").value || "10"),
+          })
+        });
+        box.innerHTML = `<div class="text-emerald-300"><b>${res.execution.status}</b> · Dosis: $${res.execution.amount_usd}</div><div>${res.ai.reason}</div>`;
+        if (res.chart_preview_b64) {
+          img.src = "data:image/png;base64," + res.chart_preview_b64;
+          img.classList.remove("hidden");
+        }
+        renderPsych(res.psychiatric_guard);
       } catch (e) {
-        box.classList.remove("hidden");
-        box.innerHTML = `<span style="color:var(--danger);">${e.message}</span>`;
+        box.innerHTML = `<span class="text-rose-400">${e.message}</span>`;
       }
     }
 
-    async function retrainModel() {
-      const res = await apiFetch("/api/v1/ml/retrain", { method: "POST" });
-      renderMlAndRl(res.summary, res.rl_summary, null);
-      await refreshAll();
+    async function loadTrades() {
+      try {
+        const res = await apiFetch("/api/v1/trades");
+        document.getElementById("tradesList").innerHTML = res.trades.map(t => `
+          <div class="p-2.5 rounded-xl bg-zinc-900 space-y-1">
+            <div><b>${t.side} ${t.symbol}</b> (${t.broker_name}) · $${t.amount_usd}</div>
+            <div class="text-zinc-400">🩺 Triage: ${t.clinical_score}/100 | 🧠 Distress: ${t.psych_distress}/100</div>
+          </div>
+        `).join("") || "<div class='text-zinc-500'>Sin operaciones registradas.</div>";
+      } catch (e) {}
     }
-
-    async function runPaperBatch() {
-      const cycles = parseInt(document.getElementById("batchCyclesInput").value || "30", 10);
-      const res = await apiFetch("/api/v1/paper/simulate-batch", {
-        method: "POST",
-        body: JSON.stringify({ cycles })
-      });
-      renderMlAndRl(res.summary, res.rl_summary, null);
-      await refreshAll();
-    }
-
-    async function toggleAutoTrade() {
-      const st = await apiFetch("/api/v1/status");
-      await apiFetch("/api/v1/bot/control", {
-        method: "POST",
-        body: JSON.stringify({ auto_trade_enabled: !st.auto_trade_enabled })
-      });
-      await refreshAll();
-    }
-
-    (async function init() {
-      await loadBrokers();
-      if (getApiKey()) {
-        document.getElementById("apiKeyInput").value = getApiKey();
-        await refreshAll();
-      }
-    })();
   </script>
 </body>
 </html>

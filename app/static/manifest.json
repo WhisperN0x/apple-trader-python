@@ -1,11 +1,9 @@
 {
-  "name": "Apple Trader v6.6 · Zero-Loss Production",
-  "short_name": "Apple Trader",
-  "description": "Bot cuantitativo multi-activo con persistencia total en MongoDB Atlas, Telegram Webhook, Gemini Multimodal CIO, Meta-ML y Deep RL.",
+  "name": "Apple Trader v6.7 · Med-Psych",
+  "short_name": "AppleTrader",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#090d16",
-  "theme_color": "#090d16",
-  "orientation": "portrait",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "icons": []
 }

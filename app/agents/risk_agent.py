@@ -8,104 +8,57 @@ from app.config.settings import (
     DEFAULT_ACCOUNT_EQUITY_USD,
     PROFIT_LOCK_RETENTION_RATIO,
 )
-from app.config.state_store import persist_daily_peak, restore_daily_peak
 
 
-async def get_daily_pnl_status(account_equity_usd: float = DEFAULT_ACCOUNT_EQUITY_USD) -> Dict[str, Any]:
-    now = datetime.now(timezone.utc)
-    day_key = now.strftime("%Y-%m-%d")
-    day_start = datetime(now.year, now.month, now.day, tzinfo=timezone.utc)
-
-    live_pnl = 0.0
-    live_trades = 0
-    paper_pnl = 0.0
-    paper_trades = 0
-    running_live_pnl = 0.0
-    peak_live_pnl = 0.0
-    consecutive_losses = 0
-
+async def get_daily_pnl_status() -> Dict[str, Any]:
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     db = get_db()
+    trades = []
     if db is not None:
-        cursor = db.trades.find({"created_at": {"$gte": day_start}}).sort("created_at", 1)
-        async for doc in cursor:
-            env = (doc.get("environment") or "PAPER").upper()
-            val = float(doc.get("pnl_usd", 0.0) or 0.0)
-            if env == "LIVE":
-                live_pnl += val
-                live_trades += 1
-                running_live_pnl += val
-                if running_live_pnl > peak_live_pnl:
-                    peak_live_pnl = running_live_pnl
-                if val < 0:
-                    consecutive_losses += 1
-                elif val > 0:
-                    consecutive_losses = 0
-            else:
-                paper_pnl += val
-                paper_trades += 1
+        async for doc in db.trades.find().sort("created_at", -1).limit(200):
+            trades.append(doc)
     else:
-        day_items = []
-        for item in memory_trades:
-            dt = item.get("created_at")
-            if isinstance(dt, datetime):
-                dt_aware = dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-                if dt_aware >= day_start:
-                    day_items.append(item)
-        for item in reversed(day_items):
-            env = (item.get("environment") or "PAPER").upper()
-            val = float(item.get("pnl_usd", 0.0) or 0.0)
-            if env == "LIVE":
-                live_pnl += val
-                live_trades += 1
-                running_live_pnl += val
-                if running_live_pnl > peak_live_pnl:
-                    peak_live_pnl = running_live_pnl
-                if val < 0:
-                    consecutive_losses += 1
-                elif val > 0:
-                    consecutive_losses = 0
-            else:
-                paper_pnl += val
-                paper_trades += 1
+        trades = memory_trades
 
-    persisted_peak = await restore_daily_peak(day_key)
-    peak_live_pnl = max(peak_live_pnl, live_pnl, persisted_peak)
+    peak_pnl = 0.0
+    running = 0.0
+    today_trades = []
+    for t in reversed(trades):
+        created = t.get("created_at")
+        if isinstance(created, str):
+            date_part = created[:10]
+        elif isinstance(created, datetime):
+            date_part = created.strftime("%Y-%m-%d")
+        else:
+            date_part = today_str
+        if date_part == today_str:
+            pnl = float(t.get("pnl_usd", 0.0))
+            running += pnl
+            if running > peak_pnl:
+                peak_pnl = running
+            today_trades.append(t)
+    daily_pnl = running
 
-    equity = max(float(account_equity_usd), 50.0)
-    dynamic_max_dd = max(abs(DAILY_MAX_DRAWDOWN_USD), round(equity * (DAILY_MAX_DRAWDOWN_PCT / 100.0), 2))
+    max_dd_usd = max(DAILY_MAX_DRAWDOWN_USD, DEFAULT_ACCOUNT_EQUITY_USD * (DAILY_MAX_DRAWDOWN_PCT / 100.0))
+    trailing_floor = peak_pnl * PROFIT_LOCK_RETENTION_RATIO if peak_pnl >= DAILY_PROFIT_TARGET_USD else None
 
-    trailing_lock_active = peak_live_pnl >= DAILY_PROFIT_TARGET_USD
-    locked_profit_floor = round(peak_live_pnl * PROFIT_LOCK_RETENTION_RATIO, 2) if trailing_lock_active else 0.0
-
-    if peak_live_pnl > persisted_peak:
-        await persist_daily_peak(day_key, peak_live_pnl, locked_profit_floor)
-
-    trailing_floor_hit = trailing_lock_active and (live_pnl <= locked_profit_floor)
-    drawdown_hit = live_pnl <= -dynamic_max_dd
-    live_locked = trailing_floor_hit or drawdown_hit
-
-    lock_reason = None
-    if trailing_floor_hit:
-        lock_reason = (
-            f"Trailing Profit Lock activado: pico del día ${peak_live_pnl:.2f} USD; "
-            f"ganancia protegida en piso de ${locked_profit_floor:.2f} USD ({int(PROFIT_LOCK_RETENTION_RATIO * 100)}%)."
-        )
-    elif drawdown_hit:
-        lock_reason = f"Límite duro de pérdida diaria LIVE (-${dynamic_max_dd:.2f} USD / {DAILY_MAX_DRAWDOWN_PCT}%) alcanzado."
+    locked = False
+    lock_reason = ""
+    if daily_pnl <= -max_dd_usd:
+        locked = True
+        lock_reason = f"Escudo Drawdown Diario activado (${daily_pnl:.2f} <= -${max_dd_usd:.2f} USD)."
+    elif trailing_floor is not None and daily_pnl <= trailing_floor:
+        locked = True
+        lock_reason = f"Trailing Profit Lock activado (Pico ${peak_pnl:.2f} -> Piso protegido ${trailing_floor:.2f} USD)."
 
     return {
-        "live_daily_pnl_usd": round(live_pnl, 2),
-        "live_peak_pnl_usd": round(peak_live_pnl, 2),
-        "trailing_lock_active": trailing_lock_active,
-        "locked_profit_floor_usd": locked_profit_floor,
-        "live_trades_today": live_trades,
-        "paper_daily_pnl_usd": round(paper_pnl, 2),
-        "paper_trades_today": paper_trades,
-        "consecutive_losses": consecutive_losses,
+        "date_utc": today_str,
+        "daily_pnl_usd": round(daily_pnl, 2),
+        "peak_pnl_usd": round(peak_pnl, 2),
+        "trailing_floor_usd": round(trailing_floor, 2) if trailing_floor is not None else None,
         "daily_target_usd": DAILY_PROFIT_TARGET_USD,
-        "daily_max_drawdown_usd": dynamic_max_dd,
-        "target_reached": trailing_lock_active,
-        "drawdown_hit": drawdown_hit,
-        "locked": live_locked,
+        "max_drawdown_usd": round(max_dd_usd, 2),
+        "trades_today": len(today_trades),
+        "locked": locked,
         "lock_reason": lock_reason,
     }

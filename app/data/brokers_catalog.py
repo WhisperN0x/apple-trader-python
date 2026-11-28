@@ -1,75 +1,52 @@
-from typing import Any, Dict, List
-
-BROKERS_CATALOG: List[Dict[str, Any]] = [
+BROKERS_CATALOG = [
     {
         "id": "alpaca",
         "name": "Alpaca Markets",
-        "category": "Empresas EE. UU., Nasdaq/S&P ETFs y Cripto 24/7",
-        "portal_url": "https://app.alpaca.markets",
-        "website_url": "https://alpaca.markets",
-        "description": "API REST con consulta de balance real en vivo, acciones fraccionables desde $1 USD y cripto 24/7.",
-        "assets": [
-            {"symbol": "AAPL", "name": "Apple Inc.", "note": "Alta liquidez institucional; fraccionable desde $1 USD."},
-            {"symbol": "NVDA", "name": "NVIDIA Corp.", "note": "Líder de IA y semiconductores con tendencias limpias."},
-            {"symbol": "MSFT", "name": "Microsoft Corp.", "note": "Baja fricción de spread y estructura SMC definida."},
-            {"symbol": "AMZN", "name": "Amazon.com Inc.", "note": "Alta participación institucional en sesión NY."},
-            {"symbol": "TSLA", "name": "Tesla Inc.", "note": "Alta amplitud intradía ideal para Trailing Stop ATR."},
-            {"symbol": "META", "name": "Meta Platforms Inc.", "note": "Impulsos direccionales claros en apertura americana."},
-            {"symbol": "QQQ", "name": "Invesco QQQ (Nasdaq 100)", "note": "ETF del índice Nasdaq 100."},
-            {"symbol": "SPY", "name": "SPDR S&P 500 ETF", "note": "Índice de referencia de las 500 mayores empresas EE. UU."},
-            {"symbol": "BTC/USD", "name": "Bitcoin / USD", "note": "Cripto 24/7 operable fines de semana."},
-        ],
+        "asset_classes": ["Acciones US", "ETFs", "Cripto"],
+        "default_symbols": ["AAPL", "NVDA", "VRSN", "QQQ", "BTC/USD"],
+        "supports_paper": True,
+        "supports_live": True,
+        "url": "https://app.alpaca.markets",
+        "notes": "API REST nativa en Python para acciones fraccionadas y cripto 24/7."
     },
     {
         "id": "oanda",
-        "name": "OANDA",
-        "category": "Forex, Índices y Metales",
-        "portal_url": "https://hub.oanda.com",
-        "website_url": "https://www.oanda.com",
-        "description": "Ejecución REST API en divisas mayores, oro spot e índices con telemetría de margen en tiempo real.",
-        "assets": [
-            {"symbol": "XAU_USD", "name": "Oro Spot / USD", "note": "Alta reacción a zonas de liquidez institucional."},
-            {"symbol": "EUR_USD", "name": "Euro / Dólar", "note": "Spreads ajustados en sesiones de Londres y Nueva York."},
-            {"symbol": "GBP_USD", "name": "Libra Esterlina / Dólar", "note": "Rango intradía amplio en apertura europea."},
-            {"symbol": "USD_JPY", "name": "Dólar / Yen Japonés", "note": "Tendencias macroeconómicas sostenidas."},
-        ],
+        "name": "OANDA v20",
+        "asset_classes": ["Forex", "Índices", "Metales"],
+        "default_symbols": ["XAU_USD", "EUR_USD", "GBP_USD", "USD_JPY", "NAS100_USD"],
+        "supports_paper": True,
+        "supports_live": True,
+        "url": "https://www.oanda.com",
+        "notes": "Ejecución institucional v20 para divisas, oro e índices sin MT5."
     },
     {
         "id": "coinbase",
         "name": "Coinbase Advanced",
-        "category": "Cripto Spot 24/7",
-        "portal_url": "https://www.coinbase.com/advanced-trade",
-        "website_url": "https://www.coinbase.com",
-        "description": "Mercado cripto spot continuo 24/7 con velas en tiempo real y alta profundidad.",
-        "assets": [
-            {"symbol": "BTC-USD", "name": "Bitcoin Spot", "note": "Liquidez profunda 24/7."},
-            {"symbol": "ETH-USD", "name": "Ethereum Spot", "note": "Estructura técnica limpia en marcos intradía."},
-            {"symbol": "SOL-USD", "name": "Solana Spot", "note": "Alta beta para días direccionales."},
-        ],
+        "asset_classes": ["Cripto Spot"],
+        "default_symbols": ["BTC-USD", "ETH-USD", "SOL-USD"],
+        "supports_paper": True,
+        "supports_live": True,
+        "url": "https://www.coinbase.com/advanced-trade",
+        "notes": "Liquidez institucional 24/7 para criptoactivos principales."
     },
     {
         "id": "kraken",
-        "name": "Kraken",
-        "category": "Cripto Spot 24/7",
-        "portal_url": "https://pro.kraken.com",
-        "website_url": "https://www.kraken.com",
-        "description": "Exchange global con API robusta y operación continua.",
-        "assets": [
-            {"symbol": "XBT/USD", "name": "Bitcoin / USD", "note": "Par principal con alta liquidez."},
-            {"symbol": "ETH/USD", "name": "Ethereum / USD", "note": "Buena profundidad de libro de órdenes."},
-        ],
+        "name": "Kraken Pro",
+        "asset_classes": ["Cripto Spot", "Futuros"],
+        "default_symbols": ["XBTUSD", "ETHUSD", "SOLUSD"],
+        "supports_paper": True,
+        "supports_live": True,
+        "url": "https://pro.kraken.com",
+        "notes": "Bajas comisiones maker/taker y libros profundos."
     },
     {
         "id": "ibkr",
-        "name": "Interactive Brokers (IBKR)",
-        "category": "Multi-Activo Global Institucional",
-        "portal_url": "https://portal.interactivebrokers.com",
-        "website_url": "https://www.ibkr.com",
-        "description": "Acceso institucional a bolsas globales (EE. UU., Europa, Asia), ETFs y divisas.",
-        "assets": [
-            {"symbol": "AAPL", "name": "Apple Inc.", "note": "Ejecución institucional NASDAQ."},
-            {"symbol": "QQQ", "name": "Nasdaq 100 ETF", "note": "Liquidez institucional."},
-            {"symbol": "SPY", "name": "S&P 500 ETF", "note": "Referencia global."},
-        ],
-    },
+        "name": "Interactive Brokers",
+        "asset_classes": ["Acciones", "Opciones", "Futuros", "Forex"],
+        "default_symbols": ["AAPL", "NVDA", "SPY", "EUR.USD"],
+        "supports_paper": True,
+        "supports_live": True,
+        "url": "https://www.interactivebrokers.com",
+        "notes": "Acceso global multi-mercado mediante Client Portal Web API."
+    }
 ]

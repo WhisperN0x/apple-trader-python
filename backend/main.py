@@ -35,7 +35,7 @@ async def lifespan(_: FastAPI):
         scheduler.shutdown(wait=False)
 
 
-app = FastAPI(title="Apple Trader — Liquid Glass", version="2.1.0", lifespan=lifespan)
+app = FastAPI(title="Apple Trader — Liquid Glass", version="3.0.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
 

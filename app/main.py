@@ -1,17 +1,16 @@
-import os
 from pathlib import Path
 from contextlib import asynccontextmanager
 from datetime import datetime
 import pytz
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from app.core.database import db_manager
-from app.core.security import encrypt_credential, verify_api_key, get_secret_key
+from app.core.security import encrypt_credential, get_secret_key
 from app.brokers.executor import BrokerExecutor
 from app.data.brokers_catalog import BROKERS_CATALOG
 from app.agents.gemini_agent import GeminiAgent
@@ -44,7 +43,7 @@ async def lifespan(app: FastAPI):
     yield
     scheduler.shutdown(wait=False)
 
-app = FastAPI(title="Apple Trader Multi-Asset & Multi-Account", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="Apple Trader — Revolut Edition", version="3.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -54,8 +53,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Montaje estático completo de la PWA (manifest.json, sw.js, iconos y assets)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+class AccountVerifyRequest(BaseModel):
+    broker: str
+    mode: str = "PAPER"
+    api_key: str
+    api_secret: str = ""
+    account_id: str = ""
 
 class AccountCreateRequest(BaseModel):
     label: str
@@ -98,7 +103,6 @@ async def health_check():
 
 @app.get("/api/status")
 async def public_ios_status():
-    """Endpoint público para Atajos y Widgets de iOS (Lock Screen / Dynamic Island)."""
     state = await db_manager.get_state()
     accounts = await db_manager.list_accounts()
     in_window, session_name = OrchestratorAgent.get_active_session_bogota()
@@ -137,35 +141,49 @@ async def get_dashboard():
         "session": {"in_window": in_window, "name": session_name},
         "accounts": safe_accounts,
         "trades": trades,
-        "logs": db_manager.memory_logs[:25],
+        "logs": db_manager.memory_logs[:30],
         "brokers_catalog": BROKERS_CATALOG,
         "recovery_hint": f"AT-2026-{get_secret_key()[:4].upper()}",
     }
 
-@app.post("/api/v1/accounts")
-async def add_account(payload: AccountCreateRequest):
-    api_key_enc = encrypt_credential(payload.api_key.strip())
-    api_secret_enc = encrypt_credential(payload.api_secret.strip())
-
-    test_res = await BrokerExecutor.test_and_fetch_account(
+@app.post("/api/v1/accounts/verify")
+async def verify_account_api(payload: AccountVerifyRequest):
+    """Endpoint directo y funcional para el botón 'Verificar API' antes de guardar."""
+    result = await BrokerExecutor.verify_credentials(
         broker=payload.broker,
         mode=payload.mode,
-        api_key_enc=api_key_enc,
-        api_secret_enc=api_secret_enc,
-        account_id=payload.account_id.strip(),
+        api_key=payload.api_key,
+        api_secret=payload.api_secret,
+        account_id=payload.account_id,
     )
-    if not test_res.get("ok"):
-        raise HTTPException(status_code=400, detail=test_res.get("error", "Error conectando con el bróker"))
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("error", "No se pudo verificar la API"))
+    return result
 
+@app.post("/api/v1/accounts")
+async def add_account(payload: AccountCreateRequest):
+    verify_res = await BrokerExecutor.verify_credentials(
+        broker=payload.broker,
+        mode=payload.mode,
+        api_key=payload.api_key,
+        api_secret=payload.api_secret,
+        account_id=payload.account_id,
+    )
+    if not verify_res.get("ok"):
+        raise HTTPException(status_code=400, detail=verify_res.get("error", "Error conectando con el bróker"))
+
+    api_key_enc = encrypt_credential(payload.api_key.strip())
+    api_secret_enc = encrypt_credential(payload.api_secret.strip())
     default_syms = next((b["default_symbols"] for b in BROKERS_CATALOG if b["id"] == payload.broker.lower()), ["AAPL"])
+
     doc = {
         "label": payload.label.strip(),
         "broker": payload.broker.lower().strip(),
         "mode": payload.mode.upper().strip(),
         "api_key_enc": api_key_enc,
         "api_secret_enc": api_secret_enc,
-        "account_id": test_res.get("account_id") or payload.account_id.strip(),
-        "balance": float(test_res.get("balance", 0.0)),
+        "account_id": verify_res.get("account_id") or payload.account_id.strip(),
+        "balance": float(verify_res.get("balance", 0.0)),
         "enabled": True,
         "symbols": payload.symbols if payload.symbols else default_syms[:2],
         "created_at": datetime.now(BOGOTA_TZ).isoformat(),
@@ -177,13 +195,13 @@ async def add_account(payload: AccountCreateRequest):
 @app.patch("/api/v1/accounts/{account_id}/toggle")
 async def toggle_account(account_id: str, payload: AccountToggleRequest):
     await db_manager.toggle_account(account_id, payload.enabled)
-    await db_manager.log_event("ACCOUNT", f"Cuenta {account_id} {'encendida (ON)' if payload.enabled else 'pausada (OFF)'}")
+    await db_manager.log_event("ACCOUNT", f"Cuenta {'activada (ON)' if payload.enabled else 'pausada (OFF)'}")
     return {"ok": True}
 
 @app.delete("/api/v1/accounts/{account_id}")
 async def remove_account(account_id: str):
     await db_manager.delete_account(account_id)
-    await db_manager.log_event("ACCOUNT", f"Cuenta {account_id} eliminada de la bóveda")
+    await db_manager.log_event("ACCOUNT", "Cuenta eliminada de la bóveda")
     return {"ok": True}
 
 @app.post("/api/v1/risk/good-day")
@@ -198,14 +216,14 @@ async def toggle_good_day(payload: GoodDayRequest):
 @app.post("/api/v1/risk/kill-switch")
 async def trigger_kill_switch():
     await db_manager.update_state({"kill_switch": True})
-    await db_manager.log_event("EMERGENCY", "KILL SWITCH ACTIVADO: Nuevas órdenes bloqueadas (CLOSE_ALL_AND_LOCK)")
-    await NotifierService.broadcast("🚨 *KILL SWITCH ACTIVADO* en Apple Trader. Todas las ejecuciones quedaron bloqueadas.")
+    await db_manager.log_event("EMERGENCY", "KILL SWITCH ACTIVADO: Operativa detenida")
+    await NotifierService.broadcast("🚨 *KILL SWITCH ACTIVADO* en Apple Trader.")
     return {"ok": True, "kill_switch": True}
 
 @app.post("/api/v1/risk/reset-lock")
 async def reset_kill_switch():
     await db_manager.update_state({"kill_switch": False})
-    await db_manager.log_event("RISK", "Bloqueo Kill Switch levantado manualmente")
+    await db_manager.log_event("RISK", "Bloqueo Kill Switch levantado")
     return {"ok": True, "kill_switch": False}
 
 @app.post("/api/v1/gemini/broker-guide")

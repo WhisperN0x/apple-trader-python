@@ -2,15 +2,12 @@ import numpy as np
 from sklearn.ensemble import RandomForestClassifier
 
 class MLAgent:
-    """Agente 2: Modelo RandomForestClassifier (Scikit-Learn) con reentrenamiento incremental."""
-
     def __init__(self):
         self.model = RandomForestClassifier(n_estimators=60, max_depth=5, random_state=42)
         self.is_trained = False
         self._bootstrap_prior()
 
     def _bootstrap_prior(self):
-        # Prior institucional base antes de acumular historial real en MongoDB
         X = np.array([
             [55.0, 0.78, 1],
             [62.0, 0.82, 1],

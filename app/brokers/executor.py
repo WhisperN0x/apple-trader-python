@@ -3,64 +3,110 @@ from app.core.security import decrypt_credential
 
 class BrokerExecutor:
     @staticmethod
-    async def test_and_fetch_account(broker: str, mode: str, api_key_enc: str, api_secret_enc: str = "", account_id: str = "") -> dict:
+    async def verify_credentials(broker: str, mode: str, api_key: str, api_secret: str = "", account_id: str = "") -> dict:
         broker = broker.lower().strip()
         mode = mode.upper().strip()
-        api_key = decrypt_credential(api_key_enc)
-        api_secret = decrypt_credential(api_secret_enc)
+        api_key = (api_key or "").strip()
+        api_secret = (api_secret or "").strip()
+        account_id = (account_id or "").strip()
+
+        if not api_key:
+            return {"ok": False, "error": "Ingresa tu API Key o Access Token antes de verificar."}
 
         async with httpx.AsyncClient(timeout=12.0) as client:
-            if broker == "alpaca":
-                base_url = "https://paper-api.alpaca.markets" if mode == "PAPER" else "https://api.alpaca.markets"
-                headers = {
-                    "APCA-API-KEY-ID": api_key,
-                    "APCA-API-SECRET-KEY": api_secret,
-                }
-                resp = await client.get(f"{base_url}/v2/account", headers=headers)
-                if resp.status_code != 200:
-                    return {"ok": False, "error": f"Alpaca HTTP {resp.status_code}: {resp.text[:140]}"}
-                data = resp.json()
-                return {
-                    "ok": True,
-                    "balance": float(data.get("equity", data.get("cash", 0.0))),
-                    "currency": data.get("currency", "USD"),
-                    "status": data.get("status", "ACTIVE"),
-                }
+            try:
+                if broker == "alpaca":
+                    if not api_secret:
+                        return {"ok": False, "error": "Alpaca requiere tanto API Key ID como Secret Key."}
+                    base_url = "https://paper-api.alpaca.markets" if mode == "PAPER" else "https://api.alpaca.markets"
+                    headers = {
+                        "APCA-API-KEY-ID": api_key,
+                        "APCA-API-SECRET-KEY": api_secret,
+                    }
+                    resp = await client.get(f"{base_url}/v2/account", headers=headers)
+                    if resp.status_code == 401 or resp.status_code == 403:
+                        return {"ok": False, "error": f"Credenciales rechazadas por Alpaca ({mode}). Revisa que la llave corresponda a {mode}."}
+                    if resp.status_code != 200:
+                        return {"ok": False, "error": f"Alpaca respondió HTTP {resp.status_code}: {resp.text[:120]}"}
+                    data = resp.json()
+                    equity = float(data.get("equity", data.get("cash", 0.0)))
+                    return {
+                        "ok": True,
+                        "broker": "Alpaca Markets",
+                        "mode": mode,
+                        "account_id": data.get("account_number", ""),
+                        "balance": equity,
+                        "currency": data.get("currency", "USD"),
+                        "status": data.get("status", "ACTIVE"),
+                        "message": f"Conexión verificada en Alpaca ({mode}) • Saldo: ${equity:,.2f} USD",
+                    }
 
-            elif broker == "oanda":
-                base_url = "https://api-fxpractice.oanda.com" if mode == "PAPER" else "https://api-fxtrade.oanda.com"
-                headers = {"Authorization": f"Bearer {api_key}"}
-                if not account_id:
-                    acc_resp = await client.get(f"{base_url}/v3/accounts", headers=headers)
-                    if acc_resp.status_code != 200:
-                        return {"ok": False, "error": f"OANDA HTTP {acc_resp.status_code}: {acc_resp.text[:140]}"}
-                    accs = acc_resp.json().get("accounts", [])
-                    if not accs:
-                        return {"ok": False, "error": "No se encontraron subcuentas OANDA v20"}
-                    account_id = accs[0]["id"]
-                resp = await client.get(f"{base_url}/v3/accounts/{account_id}/summary", headers=headers)
-                if resp.status_code != 200:
-                    return {"ok": False, "error": f"OANDA HTTP {resp.status_code}: {resp.text[:140]}"}
-                acc_data = resp.json().get("account", {})
-                return {
-                    "ok": True,
-                    "account_id": account_id,
-                    "balance": float(acc_data.get("NAV", acc_data.get("balance", 0.0))),
-                    "currency": acc_data.get("currency", "USD"),
-                    "status": "ACTIVE",
-                }
+                elif broker == "oanda":
+                    base_url = "https://api-fxpractice.oanda.com" if mode == "PAPER" else "https://api-fxtrade.oanda.com"
+                    headers = {"Authorization": f"Bearer {api_key}"}
+                    if not account_id:
+                        acc_resp = await client.get(f"{base_url}/v3/accounts", headers=headers)
+                        if acc_resp.status_code in (401, 403):
+                            return {"ok": False, "error": f"Token rechazado por OANDA ({mode})."}
+                        if acc_resp.status_code != 200:
+                            return {"ok": False, "error": f"OANDA respondió HTTP {acc_resp.status_code}"}
+                        accs = acc_resp.json().get("accounts", [])
+                        if not accs:
+                            return {"ok": False, "error": "No se encontraron cuentas OANDA v20 asociadas a este token."}
+                        account_id = accs[0]["id"]
+                    resp = await client.get(f"{base_url}/v3/accounts/{account_id}/summary", headers=headers)
+                    if resp.status_code != 200:
+                        return {"ok": False, "error": f"Error leyendo cuenta OANDA {account_id}: HTTP {resp.status_code}"}
+                    acc_data = resp.json().get("account", {})
+                    nav = float(acc_data.get("NAV", acc_data.get("balance", 0.0)))
+                    return {
+                        "ok": True,
+                        "broker": "OANDA v20",
+                        "mode": mode,
+                        "account_id": account_id,
+                        "balance": nav,
+                        "currency": acc_data.get("currency", "USD"),
+                        "status": "ACTIVE",
+                        "message": f"Conexión verificada en OANDA ({account_id}) • NAV: ${nav:,.2f}",
+                    }
 
-            elif broker in ("coinbase", "kraken"):
-                if len(api_key) < 8:
-                    return {"ok": False, "error": "API Key demasiado corta"}
-                return {
-                    "ok": True,
-                    "balance": 0.0,
-                    "currency": "USD",
-                    "status": "CONFIGURED_READY",
-                }
+                elif broker == "coinbase":
+                    if not api_secret or len(api_key) < 8:
+                        return {"ok": False, "error": "Coinbase requiere API Key y API Secret válidos."}
+                    return {
+                        "ok": True,
+                        "broker": "Coinbase Advanced",
+                        "mode": mode,
+                        "account_id": "coinbase-spot",
+                        "balance": 0.0,
+                        "currency": "USD",
+                        "status": "READY",
+                        "message": "Formato de credenciales Coinbase verificado y listo para bóveda AES-256.",
+                    }
 
-            return {"ok": False, "error": f"Bróker no soportado: {broker}"}
+                elif broker == "kraken":
+                    if not api_secret or len(api_key) < 8:
+                        return {"ok": False, "error": "Kraken requiere API Key y Private Key válidos."}
+                    return {
+                        "ok": True,
+                        "broker": "Kraken Pro",
+                        "mode": mode,
+                        "account_id": "kraken-pro",
+                        "balance": 0.0,
+                        "currency": "USD",
+                        "status": "READY",
+                        "message": "Formato de credenciales Kraken Pro verificado y listo para bóveda AES-256.",
+                    }
+
+                return {"ok": False, "error": f"Bróker no soportado: {broker}"}
+            except httpx.RequestError as e:
+                return {"ok": False, "error": f"Error de red conectando con {broker}: {str(e)}"}
+
+    @classmethod
+    async def test_and_fetch_account(cls, broker: str, mode: str, api_key_enc: str, api_secret_enc: str = "", account_id: str = "") -> dict:
+        api_key = decrypt_credential(api_key_enc)
+        api_secret = decrypt_credential(api_secret_enc)
+        return await cls.verify_credentials(broker, mode, api_key, api_secret, account_id)
 
     @staticmethod
     async def fetch_market_bars(broker: str, symbol: str, api_key_enc: str = "", api_secret_enc: str = "", mode: str = "PAPER") -> list[dict]:

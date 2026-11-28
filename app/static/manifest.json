@@ -1,13 +1,13 @@
 {
-  "name": "Apple Trader — Multi-Asset AI Bot",
+  "name": "Apple Trader",
   "short_name": "Apple Trader",
-  "description": "Sistema algorítmico institucional SMC + Machine Learning + Gemini AI multi-cuenta.",
+  "description": "Neobanco algorítmico multi-activo y multi-cuenta.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#090d16",
-  "theme_color": "#090d16",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "icons": [
     {
       "src": "/static/icon-192.png",

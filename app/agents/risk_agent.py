@@ -1,6 +1,4 @@
 class RiskAgent:
-    """Agente 4: Gestión institucional de riesgo ($7 meta base, 90% piso blindado, Día Bueno $14, freno -$3.50)."""
-
     @staticmethod
     def evaluate_gate(state: dict) -> dict:
         if state.get("kill_switch"):
@@ -30,7 +28,6 @@ class RiskAgent:
 
     @staticmethod
     def calculate_bullet_stake(account_balance: float, consecutive_losses: int = 0) -> float:
-        # 3 balas institucionales por sesión (~$1.15 mínimo en cuentas micro)
         if account_balance <= 0:
             return 1.15
         base_bullet = max(1.15, round(account_balance / 3.0, 2))

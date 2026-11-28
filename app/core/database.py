@@ -29,13 +29,14 @@ class DatabaseManager:
             try:
                 self.client = AsyncIOMotorClient(mongo_uri, serverSelectionTimeoutMS=5000)
                 await self.client.admin.command("ping")
-                self.db = self.client.get_default_database() if "/" in mongo_uri.split("@")[-1] and len(mongo_uri.split("@")[-1].split("/")[1].split("?")[0]) > 0 else self.client["apple_trader"]
+                db_name = mongo_uri.split("@")[-1].split("/")[1].split("?")[0] if "/" in mongo_uri.split("@")[-1] else ""
+                self.db = self.client[db_name] if db_name else self.client["apple_trader"]
                 await self.log_event("SYSTEM", "Conectado exitosamente a MongoDB Atlas")
             except Exception as e:
                 self.db = None
-                await self.log_event("WARNING", f"MongoDB no disponible, usando memoria persistente temporal: {e}")
+                await self.log_event("WARNING", f"MongoDB en espera, usando memoria temporal: {e}")
         else:
-            await self.log_event("INFO", "MONGO_URI no configurado; operando en modo memoria limpia")
+            await self.log_event("INFO", "MONGO_URI no configurado; operando en modo memoria")
 
     async def get_state(self) -> dict:
         today_str = datetime.now(BOGOTA_TZ).strftime("%Y-%m-%d")

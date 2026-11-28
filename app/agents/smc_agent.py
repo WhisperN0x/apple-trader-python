@@ -2,8 +2,6 @@ import pandas as pd
 import numpy as np
 
 class SMCAgent:
-    """Agente 1: Detección institucional Smart Money Concepts (BOS, CHoCH, ATR, RSI, Patrones M/N)."""
-
     @staticmethod
     def analyze(bars: list[dict]) -> dict:
         if not bars or len(bars) < 25:
@@ -28,7 +26,6 @@ class SMCAgent:
         last_close = float(df["c"].iloc[-1])
         prev_close = float(df["c"].iloc[-2])
 
-        # Detección BOS / CHoCH + Patrón W (N alcista) o M bajista
         if last_close > swing_high and prev_close <= swing_high and 45 <= rsi <= 68:
             return {
                 "signal": "BUY",

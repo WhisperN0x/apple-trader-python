@@ -11,22 +11,17 @@ from app.services.notifier import NotifierService
 BOGOTA_TZ = pytz.timezone("America/Bogota")
 
 class OrchestratorAgent:
-    """Agente 5: Orquestación multi-cuenta cada 20s en las 3 ventanas horarias de Bogotá."""
-
     @staticmethod
     def get_active_session_bogota() -> tuple[bool, str]:
         now = datetime.now(BOGOTA_TZ)
         mins = now.hour * 60 + now.minute
-        # Ventana 1: 8:35 AM (515) - 11:30 AM (690)
         if 515 <= mins <= 690:
-            return True, "Ventana 1 (Apertura NY / Mañana Bogotá 08:35-11:30)"
-        # Ventana 2: 2:00 PM (840) - 3:50 PM (950)
+            return True, "Sesión 1 • Apertura NY (08:35 - 11:30 COT)"
         if 840 <= mins <= 950:
-            return True, "Ventana 2 (Cierre NY / Tarde Bogotá 14:00-15:50)"
-        # Ventana 3: 7:00 PM (1140) - 11:00 PM (1380)
+            return True, "Sesión 2 • Cierre NY (14:00 - 15:50 COT)"
         if 1140 <= mins <= 1380:
-            return True, "Ventana 3 (Sesión Asiática & Cripto 19:00-23:00)"
-        return False, f"Fuera de ventana operativa ({now.strftime('%H:%M')} COT)"
+            return True, "Sesión 3 • Asia & Cripto (19:00 - 23:00 COT)"
+        return False, f"En espera • Próxima ventana ({now.strftime('%H:%M')} COT)"
 
     @classmethod
     async def run_cycle(cls):

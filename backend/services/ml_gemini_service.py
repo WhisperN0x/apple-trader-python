@@ -1,6 +1,9 @@
 import hashlib
 from typing import Any, Dict, List, Tuple
 import httpx
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import Ridge
 from backend.core.config import settings
 from backend.core.domain import (
     LOL_RANK_LADDER,
@@ -76,17 +79,29 @@ class RankAndTerrorEngine:
 
 
 class MLSignalAndNotificationService:
-    """Modelo ligero de evaluación ML para señales, Stop Loss, LP y notificaciones cortas."""
+    """Evaluación ML con pandas/numpy/scikit-learn para señales, Stop Loss, LP y alertas."""
 
     @staticmethod
     def score_asset(symbol: str, prices: List[float]) -> Dict[str, Any]:
-        if len(prices) < 2:
+        if len(prices) < 4:
             return {"confidence": 0.62, "bias": "NEUTRAL", "suggested_sl_pct": settings.default_sl_percent}
-        start_p, end_p = prices[0], prices[-1]
-        pct_change = ((end_p - start_p) / max(0.0001, start_p)) * 100.0
-        confidence = round(min(0.96, max(0.52, 0.65 + abs(pct_change) * 0.08)), 2)
-        bias = "ALCISTA" if pct_change >= 0 else "BAJISTA"
-        suggested_sl_pct = round(max(0.6, min(3.5, settings.default_sl_percent + abs(pct_change) * 0.15)), 2)
+
+        df = pd.DataFrame({"price": prices})
+        df["ret"] = df["price"].pct_change().fillna(0.0)
+        rolling_vol = float(df["ret"].rolling(window=5, min_periods=1).std().iloc[-1] * 100.0)
+
+        x_idx = np.arange(len(df)).reshape(-1, 1)
+        y_vals = df["price"].to_numpy(dtype=float)
+        model = Ridge(alpha=1.0)
+        model.fit(x_idx, y_vals)
+        slope = float(model.coef_[0])
+
+        pct_change = ((y_vals[-1] - y_vals[0]) / max(0.0001, y_vals[0])) * 100.0
+        confidence = round(min(0.96, max(0.54, 0.66 + abs(pct_change) * 0.08)), 2)
+        bias = "ALCISTA" if (slope >= 0 and pct_change >= -0.25) else "BAJISTA"
+        suggested_sl_pct = round(
+            max(0.6, min(3.5, settings.default_sl_percent + rolling_vol * 0.65)), 2
+        )
         return {
             "confidence": confidence,
             "bias": bias,

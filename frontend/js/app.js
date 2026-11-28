@@ -37,7 +37,6 @@ class AppleTraderUI {
     const gmailModal = document.getElementById("gmailModal");
     const pinModal = document.getElementById("pinModal");
 
-    // 1. Registro inicial con Gmail obligatorio al no existir perfil
     if (!snap.user_profile) {
       gmailModal.classList.add("open");
       pinModal.classList.remove("open");
@@ -45,7 +44,6 @@ class AppleTraderUI {
     }
     gmailModal.classList.remove("open");
 
-    // 2. Sin bloqueo al primer acceso; solo si el usuario activó el PIN
     const sec = snap.security || {};
     if (sec.pin_enabled && !this.sessionUnlocked) {
       pinModal.classList.add("open");
@@ -77,7 +75,6 @@ class AppleTraderUI {
   }
 
   _bindForms() {
-    // Registro inicial Gmail
     document.getElementById("gmailForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const gmail = document.getElementById("gmailInput").value.trim();
@@ -91,7 +88,6 @@ class AppleTraderUI {
       }
     });
 
-    // Verificar PIN
     document.getElementById("pinVerifyForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const pin = document.getElementById("pinUnlockInput").value.trim();
@@ -108,7 +104,6 @@ class AppleTraderUI {
       }
     });
 
-    // Recuperar con clave maestra Remy tras bloqueo por 10 intentos
     document.getElementById("remyRecoverForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const masterKey = document.getElementById("remyKeyInput").value.trim();
@@ -125,7 +120,6 @@ class AppleTraderUI {
       }
     });
 
-    // Configurar PIN / Face ID opcional desde Perfil & Seguridad
     document.getElementById("securityConfigForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const pin = document.getElementById("secPinInput").value.trim();
@@ -155,7 +149,6 @@ class AppleTraderUI {
       this.renderAll(this.state);
     });
 
-    // Guardar cuenta (sin iniciar bot automáticamente)
     document.getElementById("accountForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const payload = {
@@ -169,7 +162,6 @@ class AppleTraderUI {
       this.renderAll(this.state);
     });
 
-    // Agregar activo independiente (genera su gráfico y aparece en Panel de Activos)
     document.getElementById("assetForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const symbol = document.getElementById("assetSymbolInput").value.trim();
@@ -191,7 +183,6 @@ class AppleTraderUI {
       }
     });
 
-    // Chat profesional con Gemini
     document.getElementById("chatForm").addEventListener("submit", async (e) => {
       e.preventDefault();
       const input = document.getElementById("chatInput");
@@ -375,7 +366,6 @@ class AppleTraderUI {
         ? "Cima Challenger alcanzada"
         : `Faltan ${rank.lp_to_next} LP para ${rank.next_tier_name}`;
 
-    // Ranking de Operaciones (ordenado por ganancia/pérdida + NFT de terror + título de terror/roast)
     const tradeRanking = snap.trade_ranking || [];
     const tradeRankEl = document.getElementById("tradeRankingList");
     tradeRankEl.innerHTML = tradeRanking.length
@@ -394,7 +384,6 @@ class AppleTraderUI {
           .join("")
       : `<p class="muted">Cierre operaciones desde Activos para posicionarlas en el ranking por ganancia/pérdida.</p>`;
 
-    // Ranking de Usuarios
     const users = snap.user_leaderboard || [];
     const userRankEl = document.getElementById("userLeaderboardList");
     userRankEl.innerHTML = users

@@ -15,7 +15,6 @@ export class AssetChartRenderer {
     const plotW = width - padX * 2;
     const plotH = height - padY * 2;
 
-    // Rejilla sutil estilo Liquid Glass
     ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
     ctx.lineWidth = 1;
     for (let i = 0; i <= 4; i++) {
@@ -32,7 +31,6 @@ export class AssetChartRenderer {
       return { x, y };
     });
 
-    // Línea de Stop Loss si hay posición abierta
     if (asset.position && typeof asset.position.stop_loss === "number") {
       const slY = padY + plotH - ((asset.position.stop_loss - minVal) / span) * plotH;
       if (slY >= padY && slY <= height - padY) {
@@ -51,7 +49,6 @@ export class AssetChartRenderer {
       }
     }
 
-    // Relleno degradado bajo la curva
     const gradient = ctx.createLinearGradient(0, padY, 0, height - padY);
     gradient.addColorStop(0, "rgba(56, 189, 248, 0.34)");
     gradient.addColorStop(1, "rgba(56, 189, 248, 0.0)");
@@ -64,14 +61,12 @@ export class AssetChartRenderer {
     ctx.fillStyle = gradient;
     ctx.fill();
 
-    // Trazo principal del activo
     ctx.beginPath();
     coords.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
     ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // Punto final en tiempo real
     const last = coords[coords.length - 1];
     ctx.beginPath();
     ctx.arc(last.x, last.y, 5, 0, Math.PI * 2);

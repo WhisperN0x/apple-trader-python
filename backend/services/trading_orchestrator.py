@@ -45,7 +45,31 @@ class TradingOrchestrator:
             ranked.append({**tr, "rank_position": idx})
         return ranked
 
+    def tick_background_market(self) -> None:
+        """Actualiza precios y ML en segundo plano respetando activos en pausa."""
+        state = self._repo.get_state()
+        for asset in state.get("assets", []):
+            if asset.get("status") == BotAssetStatus.PAUSED.value:
+                continue
+            series = self._broker.get_price_series(asset["symbol"], points=36)
+            ml_info = self._ml.score_asset(asset["symbol"], series)
+            asset["series"] = series
+            asset["current_price"] = series[-1]
+            asset["ml_bias"] = ml_info["bias"]
+            asset["ml_confidence"] = ml_info["confidence"]
+            if asset.get("position"):
+                pos = asset["position"]
+                pos["current_price"] = series[-1]
+                diff = (
+                    (series[-1] - pos["entry_price"])
+                    if pos["side"] == TradeSide.LONG.value
+                    else (pos["entry_price"] - series[-1])
+                )
+                pos["pnl_usd"] = round(diff * pos["size"], 2)
+                pos["pnl_percent"] = round((diff / max(0.0001, pos["entry_price"])) * 100.0, 2)
+
     def get_full_snapshot(self) -> Dict[str, Any]:
+        self.tick_background_market()
         state = self._repo.get_state()
         lp = self._calculate_user_lp()
         rank_tier = self._rank_engine.resolve_lol_tier(lp)
@@ -71,25 +95,6 @@ class TradingOrchestrator:
             for idx, item in enumerate(combined, start=1):
                 item["rank_pos"] = idx
             user_leaderboard = combined
-
-        # Refrescar series de precios en tiempo real para activos activos/en posición
-        for asset in state.get("assets", []):
-            series = self._broker.get_price_series(asset["symbol"], points=36)
-            ml_info = self._ml.score_asset(asset["symbol"], series)
-            asset["series"] = series
-            asset["current_price"] = series[-1]
-            asset["ml_bias"] = ml_info["bias"]
-            asset["ml_confidence"] = ml_info["confidence"]
-            if asset.get("position"):
-                pos = asset["position"]
-                pos["current_price"] = series[-1]
-                diff = (
-                    (series[-1] - pos["entry_price"])
-                    if pos["side"] == TradeSide.LONG.value
-                    else (pos["entry_price"] - series[-1])
-                )
-                pos["pnl_usd"] = round(diff * pos["size"], 2)
-                pos["pnl_percent"] = round((diff / max(0.0001, pos["entry_price"])) * 100.0, 2)
 
         return {
             "user_profile": profile,

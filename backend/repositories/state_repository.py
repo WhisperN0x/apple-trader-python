@@ -1,6 +1,7 @@
 import json
 import os
 from typing import Any, Dict, List
+from motor.motor_asyncio import AsyncIOMotorClient
 from backend.core.config import settings
 from backend.core.security import FernetCipherService
 
@@ -12,6 +13,7 @@ class TradingStateRepository:
         self._cipher = cipher
         self._store_file = os.path.join(os.path.dirname(__file__), "local_state_store.json")
         self._state: Dict[str, Any] = self._load_initial_state()
+        self._mongo_client: AsyncIOMotorClient | None = None
 
     def _default_state(self) -> Dict[str, Any]:
         return {
@@ -73,6 +75,23 @@ class TradingStateRepository:
         try:
             with open(self._store_file, "w", encoding="utf-8") as fh:
                 json.dump(self._state, fh, indent=2, ensure_ascii=False)
+        except Exception:
+            pass
+
+    async def sync_to_mongo_if_configured(self) -> None:
+        if not self.has_mongodb_configured():
+            return
+        try:
+            if self._mongo_client is None:
+                self._mongo_client = AsyncIOMotorClient(
+                    settings.mongodb_uri, serverSelectionTimeoutMS=2500
+                )
+            db = self._mongo_client[settings.mongodb_db_name]
+            await db["app_state"].update_one(
+                {"_id": "primary_snapshot"},
+                {"$set": {"snapshot": self._state}},
+                upsert=True,
+            )
         except Exception:
             pass
 

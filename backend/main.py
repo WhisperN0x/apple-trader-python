@@ -1,5 +1,7 @@
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, Optional
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -9,15 +11,31 @@ from backend.core.security import FernetCipherService
 from backend.repositories.state_repository import TradingStateRepository
 from backend.services.trading_orchestrator import TradingOrchestrator
 
-app = FastAPI(title="Apple Trader — Liquid Glass", version="2.0.0")
-
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
 
 cipher = FernetCipherService(settings.fernet_secret_key)
 repo = TradingStateRepository(cipher)
 orchestrator = TradingOrchestrator(repo)
+scheduler = AsyncIOScheduler()
 
+
+async def _scheduled_market_sync() -> None:
+    orchestrator.tick_background_market()
+    await repo.sync_to_mongo_if_configured()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    if not scheduler.running:
+        scheduler.add_job(_scheduled_market_sync, "interval", seconds=15, id="market_sync_job", replace_existing=True)
+        scheduler.start()
+    yield
+    if scheduler.running:
+        scheduler.shutdown(wait=False)
+
+
+app = FastAPI(title="Apple Trader — Liquid Glass", version="2.1.0", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
 
 
@@ -85,6 +103,7 @@ async def get_state() -> JSONResponse:
 async def register_gmail(req: GmailRegisterRequest) -> JSONResponse:
     try:
         snap = orchestrator.register_gmail(req.gmail, req.display_name)
+        await repo.sync_to_mongo_if_configured()
         return JSONResponse(snap)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -94,6 +113,7 @@ async def register_gmail(req: GmailRegisterRequest) -> JSONResponse:
 async def configure_security(req: SecurityConfigRequest) -> JSONResponse:
     try:
         snap = orchestrator.configure_security(req.pin, req.face_id_enabled, req.disable_pin)
+        await repo.sync_to_mongo_if_configured()
         return JSONResponse(snap)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -112,6 +132,7 @@ async def verify_pin(req: PinVerifyRequest) -> JSONResponse:
 async def recover_remy(req: MasterRecoveryRequest) -> JSONResponse:
     try:
         snap = orchestrator.recover_with_master_key(req.master_key, req.new_pin)
+        await repo.sync_to_mongo_if_configured()
         return JSONResponse(snap)
     except PermissionError as exc:
         raise HTTPException(status_code=401, detail=str(exc))
@@ -120,6 +141,7 @@ async def recover_remy(req: MasterRecoveryRequest) -> JSONResponse:
 @app.post("/api/accounts")
 async def create_account(req: AccountCreateRequest) -> JSONResponse:
     snap = orchestrator.save_account(req.label, req.broker, req.mode, req.balance, req.api_key)
+    await repo.sync_to_mongo_if_configured()
     return JSONResponse(snap)
 
 
@@ -127,6 +149,7 @@ async def create_account(req: AccountCreateRequest) -> JSONResponse:
 async def add_asset(req: AssetCreateRequest) -> JSONResponse:
     try:
         snap = orchestrator.add_asset(req.symbol, req.account_id or "", req.sl_percent)
+        await repo.sync_to_mongo_if_configured()
         return JSONResponse(snap)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -136,6 +159,7 @@ async def add_asset(req: AssetCreateRequest) -> JSONResponse:
 async def start_asset(asset_id: str, req: AssetStartRequest) -> JSONResponse:
     try:
         snap = orchestrator.start_asset_bot(asset_id, req.side, req.size)
+        await repo.sync_to_mongo_if_configured()
         return JSONResponse(snap)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -145,6 +169,7 @@ async def start_asset(asset_id: str, req: AssetStartRequest) -> JSONResponse:
 async def pause_asset(asset_id: str) -> JSONResponse:
     try:
         snap = orchestrator.pause_asset_bot(asset_id)
+        await repo.sync_to_mongo_if_configured()
         return JSONResponse(snap)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -154,6 +179,7 @@ async def pause_asset(asset_id: str) -> JSONResponse:
 async def close_trade(asset_id: str, req: TradeCloseRequest) -> JSONResponse:
     try:
         snap = orchestrator.close_and_rank_position(asset_id, req.simulated_pnl_usd)
+        await repo.sync_to_mongo_if_configured()
         return JSONResponse(snap)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -163,6 +189,7 @@ async def close_trade(asset_id: str, req: TradeCloseRequest) -> JSONResponse:
 async def delete_asset(asset_id: str) -> JSONResponse:
     try:
         snap = orchestrator.delete_asset(asset_id)
+        await repo.sync_to_mongo_if_configured()
         return JSONResponse(snap)
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))

@@ -1,11 +1,25 @@
 {
-  "name": "Apple Trader · Swiss Private Banking",
-  "short_name": "AppleTrader",
-  "version": "8.0.0",
+  "name": "Apple Trader — Multi-Asset AI Bot",
+  "short_name": "Apple Trader",
+  "description": "Sistema algorítmico institucional SMC + Machine Learning + Gemini AI multi-cuenta.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#05070b",
-  "theme_color": "#05070b",
-  "description": "Plataforma cuantitativa autónoma multi-activo con estética de Banca Privada Suiza.",
-  "icons": []
+  "orientation": "portrait",
+  "background_color": "#090d16",
+  "theme_color": "#090d16",
+  "icons": [
+    {
+      "src": "/static/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }

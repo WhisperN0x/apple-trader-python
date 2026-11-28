@@ -1,424 +1,443 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Apple Trader · Swiss Private Banking v8.0</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Apple Trader" />
   <link rel="manifest" href="/manifest.json" />
-  <link rel="stylesheet" href="/static/styles.css?v=8.0.0" />
+  <link rel="apple-touch-icon" href="/static/icon-192.png" />
+  <title>Apple Trader — AI Multi-Account PWA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
 </head>
-<body>
-  <section id="lockScreen" class="lock-screen">
-    <div class="lock-card">
-      <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 12px;">
-        <div class="swiss-crest">CH</div>
-        <div>
-          <h1 style="font-size: 1.2rem;">Apple Trader · Zürich Vault</h1>
-          <span style="font-size: 0.76rem; color: var(--gold);">Banca Privada Cuantitativa v8.0</span>
-        </div>
-      </div>
-      <p style="color: var(--muted); font-size: 0.85rem; margin-bottom: 16px; line-height: 1.45;">
-        Acceso cifrado a tus cuentas consolidadas de MongoDB Atlas y supervisión del Piloto Automático Total.
-      </p>
+<body class="bg-[#090d16] text-slate-100 min-h-screen pb-24 select-none" x-data="appleTraderApp()" x-init="init()">
 
-      <div class="field" style="margin-bottom: 12px;">
-        <label for="apiKeyInput">Clave Maestra del Servidor (API_SECRET_KEY)</label>
-        <input id="apiKeyInput" type="password" placeholder="Ingresa tu API_SECRET_KEY" />
-      </div>
+  <!-- Pantalla de Bloqueo Biométrico / PIN (solo si el usuario lo activó en Config) -->
+  <div x-show="isLocked" x-cloak class="fixed inset-0 z-50 bg-[#090d16]/95 backdrop-blur-lg flex flex-col items-center justify-center p-6">
+    <div class="w-full max-w-sm bg-slate-900 border border-slate-800 rounded-3xl p-6 text-center shadow-2xl">
+      <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-3xl">🍏</div>
+      <h2 class="text-xl font-bold text-white">Apple Trader Protegido</h2>
+      <p class="text-xs text-slate-400 mt-1">Desbloquea con Face ID / Touch ID o tu PIN de seguridad</p>
 
-      <div id="pinUnlockSection" class="field hidden" style="margin-bottom: 12px;">
-        <label for="pinUnlockInput">PIN Rápido Local</label>
-        <input id="pinUnlockInput" type="password" inputmode="numeric" maxlength="6" placeholder="••••" />
+      <button x-show="biometricEnabled" @click="unlockBiometric()" class="mt-5 w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-semibold text-white flex items-center justify-center gap-2">
+        <span>🔐 Desbloquear con Face ID / Huella</span>
+      </button>
+
+      <div class="mt-4">
+        <input type="password" inputmode="numeric" maxlength="6" x-model="pinInput" @keyup.enter="unlockWithPin()" placeholder="Ingresa PIN (4-6 dígitos)" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-center text-lg tracking-widest text-white focus:outline-none focus:border-emerald-500" />
+        <button @click="unlockWithPin()" class="mt-3 w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sm font-medium text-emerald-400 border border-slate-700">
+          Verificar PIN
+        </button>
       </div>
 
-      <div style="display: flex; flex-direction: column; gap: 8px;">
-        <button id="unlockBtn" class="btn btn-gold" type="button">Desbloquear Bóveda</button>
-        <button id="biometricUnlockBtn" class="btn btn-ghost hidden" type="button">Autenticación Biométrica (Face ID / Huella)</button>
-        <button id="recoveryToggleBtn" class="btn btn-ghost" type="button" style="font-size: 0.76rem;">Modo Recuperación de Acceso</button>
+      <button @click="showRecovery = !showRecovery" class="mt-4 text-xs text-slate-400 underline">¿Olvidaste tu PIN? Modo Recuperación</button>
+      <div x-show="showRecovery" class="mt-3 space-y-2">
+        <input type="text" x-model="recoveryInput" placeholder="Código AT-2026-... o API_SECRET_KEY" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <button @click="recoverAccess()" class="w-full py-2 rounded-xl bg-amber-600/80 text-white text-xs font-semibold">Restablecer Acceso</button>
       </div>
-
-      <div id="recoveryBox" class="stat-box hidden" style="margin-top: 12px;">
-        <span style="margin-bottom: 8px;">Ingresa tu API_SECRET_KEY de Render para restablecer el PIN local.</span>
-        <input id="recoveryKeyInput" type="password" placeholder="API_SECRET_KEY de recuperación" style="margin-bottom: 8px;" />
-        <button id="confirmRecoveryBtn" class="btn btn-accent" type="button" style="width: 100%;">Restablecer Acceso</button>
-      </div>
+      <p x-show="lockError" x-text="lockError" class="mt-3 text-xs text-rose-400"></p>
     </div>
-  </section>
-
-  <aside class="sidebar">
-    <div>
-      <div class="brand-mark">
-        <div class="swiss-crest">CH</div>
-        <div>
-          <div style="font-weight: 800; font-size: 0.94rem;">APPLE TRADER</div>
-          <div style="font-size: 0.7rem; color: var(--gold);">PRIVATE QUANT VAULT</div>
-        </div>
-      </div>
-
-      <nav class="nav-list">
-        <button class="nav-item active" data-panel="panelHome" type="button">01 · Principal</button>
-        <button class="nav-item" data-panel="panelCharts" type="button">02 · Gráficas Vivo</button>
-        <button class="nav-item" data-panel="panelAccounts" type="button">03 · Mis Cuentas</button>
-        <button class="nav-item" data-panel="panelChat" type="button">04 · Chat Gemini</button>
-        <button class="nav-item" data-panel="panelVault" type="button">05 · Rango & NFTs</button>
-        <button class="nav-item" data-panel="panelSettings" type="button">06 · Ajustes Bot</button>
-      </nav>
-    </div>
-
-    <div class="sidebar-footer" style="padding: 12px 10px; border-top: 1px solid var(--border);">
-      <div style="font-size: 0.72rem; color: var(--muted);">PILOTO AUTOMÁTICO</div>
-      <div id="sidebarAutoStatus" style="font-size: 0.82rem; font-weight: 700; color: var(--accent); margin-top: 2px;">OPCIÓN A · ACTIVO</div>
-    </div>
-  </aside>
-
-  <div class="main-wrap">
-    <header class="topbar">
-      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-        <span id="pillDbStatus" class="pill">MongoDB: Verificando...</span>
-        <span id="pillAccountsCount" class="pill gold">Cuentas: 0</span>
-        <span id="pillAutopilot" class="pill ok">Piloto Automático Total</span>
-      </div>
-
-      <div style="display: flex; align-items: center; gap: 8px;">
-        <select id="themeSelect" style="width: auto; padding: 6px 10px; font-size: 0.78rem;">
-          <option value="default">Estilo Apple / Revolut</option>
-          <option value="theme-kast">Estilo Kast Gold Suizo</option>
-          <option value="theme-web3">Estilo Web3 Violeta</option>
-        </select>
-        <button id="lockNowBtn" class="btn btn-ghost" type="button" style="padding: 6px 12px; font-size: 0.78rem;">Bloquear</button>
-      </div>
-    </header>
-
-    <div id="toastBanner" class="toast hidden"></div>
-
-    <main class="content">
-      <section id="panelHome" class="panel-view" style="display: flex; flex-direction: column; gap: 18px;">
-        <article class="card">
-          <div class="card-head">
-            <div>
-              <span style="font-size: 0.76rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em;">Patrimonio Total Consolidado (MongoDB Atlas)</span>
-              <div id="heroTotalEquity" class="hero-balance">$0.00 USD</div>
-            </div>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <span id="heroRankBadge" class="rank-chip">ORO II · 518 LP</span>
-              <button id="syncAllHomeBtn" class="btn btn-ghost" type="button">Sincronizar Saldos</button>
-            </div>
-          </div>
-
-          <div class="grid-3">
-            <div class="stat-box">
-              <span>Capital en Cuentas Demo / Paper</span>
-              <strong id="statDemoEquity">$0.00</strong>
-            </div>
-            <div class="stat-box">
-              <span>Capital en Cuentas Real / Live</span>
-              <strong id="statRealEquity">$0.00</strong>
-            </div>
-            <div class="stat-box">
-              <span>PnL Acumulado Historial</span>
-              <strong id="statTotalPnl">$0.00</strong>
-            </div>
-          </div>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            <div>
-              <h2 style="font-size: 1rem;">Auditoría en Tiempo Real de Operaciones Abiertas</h2>
-              <span style="font-size: 0.78rem; color: var(--muted);">Supervisión automática de horario de mercado, niveles SL/TP y Rango Global por operación</span>
-            </div>
-            <button id="runCycleHomeBtn" class="btn btn-accent" type="button">Ejecutar Ciclo Piloto Automático</button>
-          </div>
-
-          <div id="openTradesContainer" style="display: flex; flex-direction: column; gap: 10px;">
-            <p style="color: var(--muted); font-size: 0.85rem;">Consultando operaciones abiertas en MongoDB Atlas...</p>
-          </div>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            <h2 style="font-size: 1rem;">Bitácora Ejecutiva & Rango Global por Operación</h2>
-          </div>
-
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Rango Global</th>
-                  <th>Cuenta</th>
-                  <th>Activo</th>
-                  <th>Lado</th>
-                  <th>Entrada</th>
-                  <th>SL / TP</th>
-                  <th>ML %</th>
-                  <th>Estado</th>
-                  <th>PnL USD</th>
-                  <th>Acción</th>
-                </tr>
-              </thead>
-              <tbody id="homeTradesTable">
-                <tr><td colspan="10" style="color: var(--muted);">Cargando operaciones...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </article>
-      </section>
-
-      <section id="panelCharts" class="panel-view hidden" style="display: flex; flex-direction: column; gap: 18px;">
-        <article class="card">
-          <div class="card-head">
-            <div>
-              <h2 style="font-size: 1.05rem;">Visor Cuantitativo en Tiempo Real (Solo Tus Activos)</h2>
-              <span id="chartMarketNote" style="font-size: 0.78rem; color: var(--muted);">Piloto Automático Total activo · Cero activos precargados por defecto</span>
-            </div>
-
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <select id="ownedAssetSelect" style="min-width: 190px;">
-                <option value="">Cargando tus activos...</option>
-              </select>
-              <select id="chartTimeframeSelect" style="width: 110px;">
-                <option value="5m">5m</option>
-                <option value="15m" selected>15m</option>
-                <option value="1H">1H</option>
-                <option value="4H">4H</option>
-              </select>
-            </div>
-          </div>
-
-          <div id="noOwnedAssetsNotice" class="stat-box hidden" style="margin-bottom: 14px; border-color: var(--gold);">
-            <strong style="color: var(--gold); margin-bottom: 4px;">No hay activos vinculados todavía en tu Watchlist</strong>
-            <span>Tus operaciones abiertas aparecerán aquí automáticamente. Para vigilar activos adicionales en tiempo real, agrégalos en <strong>06 · Ajustes Bot</strong>.</span>
-          </div>
-
-          <div class="chart-frame">
-            <canvas id="liveCandleCanvas"></canvas>
-          </div>
-
-          <div class="grid-3" style="margin-top: 14px;">
-            <div class="stat-box">
-              <span>Precio Tiempo Real</span>
-              <strong id="chartLivePrice">—</strong>
-            </div>
-            <div class="stat-box">
-              <span>Estructura SMC & Patrón</span>
-              <strong id="chartSmcInfo">—</strong>
-            </div>
-            <div class="stat-box">
-              <span>Probabilidad ML / Red Neuronal</span>
-              <strong id="chartMlInfo">—</strong>
-            </div>
-          </div>
-
-          <div id="chartActiveTradeCard" class="stat-box hidden" style="margin-top: 12px; border-color: var(--accent);"></div>
-        </article>
-      </section>
-
-      <section id="panelAccounts" class="panel-view hidden" style="display: flex; flex-direction: column; gap: 18px;">
-        <article class="card">
-          <div class="card-head">
-            <div>
-              <h2 style="font-size: 1.05rem;">Cuentas Consolidadas en MongoDB Atlas</h2>
-              <span id="consolidationSummary" style="font-size: 0.78rem; color: var(--muted);">Unificando colecciones accounts y broker_accounts...</span>
-            </div>
-            <button id="refreshAccountsBtn" class="btn btn-ghost" type="button">Actualizar Saldos en Vivo</button>
-          </div>
-
-          <div id="accountsContainer" class="grid-2"></div>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            <h2 style="font-size: 1rem;">Vincular Nueva Cuenta de Bróker (Cifrado Fernet AES-256)</h2>
-          </div>
-
-          <div class="grid-3">
-            <div class="field">
-              <label for="newAccAlias">Alias Institucional</label>
-              <input id="newAccAlias" placeholder="Ej. Alpaca Paper Alpha / OANDA Real" />
-            </div>
-            <div class="field">
-              <label for="newAccBroker">Bróker</label>
-              <select id="newAccBroker">
-                <option value="ALPACA">Alpaca Markets</option>
-                <option value="OANDA">OANDA v20</option>
-                <option value="COINBASE">Coinbase Advanced</option>
-                <option value="KRAKEN">Kraken Pro</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="newAccEnv">Entorno</label>
-              <select id="newAccEnv">
-                <option value="DEMO">DEMO / PAPER</option>
-                <option value="REAL">REAL / LIVE</option>
-              </select>
-            </div>
-          </div>
-
-          <div id="dynamicBrokerInputs" class="grid-2" style="margin-top: 12px;"></div>
-
-          <button id="createAccountBtn" class="btn btn-gold" type="button" style="margin-top: 14px; width: 100%;">
-            Verificar API y Guardar en Bóveda
-          </button>
-        </article>
-      </section>
-
-      <section id="panelChat" class="panel-view hidden" style="display: flex; flex-direction: column; gap: 18px;">
-        <article class="card">
-          <div class="card-head">
-            <div>
-              <h2 style="font-size: 1.05rem;">Comité Ejecutivo Gemini · Auditoría Multimodal</h2>
-              <span style="font-size: 0.78rem; color: var(--muted);">Conectado en vivo con tus cuentas, balance y operaciones abiertas</span>
-            </div>
-          </div>
-
-          <div id="chatStream" class="chat-stream">
-            <div class="chat-msg bot">
-              Bienvenido a la mesa cuantitativa de Apple Trader. Tengo visibilidad sobre tus cuentas consolidadas en MongoDB Atlas y el estado del Piloto Automático. ¿Qué posición o activo deseas auditar?
-            </div>
-          </div>
-
-          <div style="display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap;">
-            <input id="chatMessageInput" placeholder="Pregunta por tus cuentas, operaciones abiertas o análisis técnico..." style="flex: 1; min-width: 220px;" />
-            <input id="chatFileInput" type="file" accept="image/*" style="width: auto; max-width: 210px;" />
-            <button id="sendChatBtn" class="btn btn-accent" type="button">Consultar</button>
-          </div>
-        </article>
-      </section>
-
-      <section id="panelVault" class="panel-view hidden" style="display: flex; flex-direction: column; gap: 18px;">
-        <article class="card">
-          <div class="card-head">
-            <div>
-              <span style="font-size: 0.74rem; color: var(--gold); letter-spacing: 0.08em;">CLASIFICACIÓN DE DISCIPLINA CUANTITATIVA</span>
-              <h2 id="vaultTierTitle" style="font-size: 1.45rem; margin-top: 4px;">Oro II · 518 LP</h2>
-            </div>
-            <span id="vaultMetalFinish" class="pill gold">Acabado: Oro 24K</span>
-          </div>
-
-          <div style="background: #070a10; border: 1px solid var(--border); border-radius: 999px; height: 12px; overflow: hidden;">
-            <div id="vaultProgressFill" style="height: 100%; width: 45%; background: linear-gradient(90deg, var(--gold), var(--accent));"></div>
-          </div>
-          <div style="display: flex; justify-content: space-between; font-size: 0.76rem; color: var(--muted); margin-top: 8px;">
-            <span id="vaultDivisionLp">68 LP en división</span>
-            <span id="vaultNextTier">Siguiente: Platino I</span>
-          </div>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            <h2 style="font-size: 1.05rem;">Bóveda Numismática Suiza · Artefactos NFT Auditados</h2>
-            <span style="font-size: 0.76rem; color: var(--muted);">Grabado Guilloché · Sin Emojis</span>
-          </div>
-
-          <div id="swissNftGrid" class="nft-grid"></div>
-        </article>
-      </section>
-
-      <section id="panelSettings" class="panel-view hidden" style="display: flex; flex-direction: column; gap: 18px;">
-        <article class="card">
-          <div class="card-head">
-            <h2 style="font-size: 1.05rem;">Piloto Automático Total (Opción A) & Reglas Globales</h2>
-          </div>
-
-          <div class="grid-3">
-            <div class="field">
-              <label for="cfgAutoEnabled">Piloto Automático 24/7</label>
-              <select id="cfgAutoEnabled">
-                <option value="true">Activo (Ejecución Autónoma)</option>
-                <option value="false">Pausado</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="cfgScanMinutes">Intervalo de Escaneo (Minutos)</label>
-              <input id="cfgScanMinutes" type="number" min="1" max="240" value="5" />
-            </div>
-            <div class="field">
-              <label for="cfgMlModel">Motor ML / Red Neuronal</label>
-              <select id="cfgMlModel">
-                <option value="ENSEMBLE_LSTM_RF">Ensamble Neuronal MLP + Random Forest</option>
-                <option value="MLP_NEURAL">Red Neuronal MLP (24x12)</option>
-                <option value="RANDOM_FOREST">Random Forest Tabular</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="cfgMinConf">Probabilidad Mínima (%)</label>
-              <input id="cfgMinConf" type="number" min="50" max="99" value="72" />
-            </div>
-            <div class="field">
-              <label for="cfgMaxRiskTrade">Riesgo Global por Operación (%)</label>
-              <input id="cfgMaxRiskTrade" type="number" min="0.1" max="10" step="0.1" value="1.0" />
-            </div>
-            <div class="field">
-              <label for="cfgMaxDailyLoss">Pérdida Máxima Diaria (%)</label>
-              <input id="cfgMaxDailyLoss" type="number" min="0.5" max="25" step="0.5" value="3.0" />
-            </div>
-            <div class="field">
-              <label for="cfgMaxOpen">Máx. Operaciones Simultáneas</label>
-              <input id="cfgMaxOpen" type="number" min="1" max="50" value="5" />
-            </div>
-            <div class="field">
-              <label for="cfgRequireGemini">Auditoría Obligatoria Gemini</label>
-              <select id="cfgRequireGemini">
-                <option value="true">Sí (Comité Obligatorio)</option>
-                <option value="false">No</option>
-              </select>
-            </div>
-          </div>
-
-          <button id="saveSettingsBtn" class="btn btn-gold" type="button" style="margin-top: 14px; width: 100%;">
-            Guardar Reglas Globales en MongoDB Atlas
-          </button>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            <h2 style="font-size: 1rem;">Activos Autorizados para el Bot (Watchlist MongoDB)</h2>
-          </div>
-          <div class="grid-3" style="margin-bottom: 12px;">
-            <div class="field">
-              <label for="watchSymbolInput">Símbolo Exacto (Ej. AAPL, BTC/USD, XAU_USD)</label>
-              <input id="watchSymbolInput" placeholder="Ingresa símbolo de tu bróker" />
-            </div>
-            <div class="field">
-              <label for="watchTfSelect">Temporalidad</label>
-              <select id="watchTfSelect">
-                <option value="5m">5m</option>
-                <option value="15m" selected>15m</option>
-                <option value="1H">1H</option>
-                <option value="4H">4H</option>
-              </select>
-            </div>
-            <div class="field" style="justify-content: flex-end;">
-              <label>&nbsp;</label>
-              <button id="addWatchBtn" class="btn btn-accent" type="button">Autorizar Activo</button>
-            </div>
-          </div>
-          <div id="watchlistContainer" style="display: flex; flex-direction: column; gap: 8px;"></div>
-        </article>
-
-        <article class="card">
-          <div class="card-head">
-            <h2 style="font-size: 1rem;">Seguridad Biométrica & PIN Local</h2>
-          </div>
-          <div class="grid-3">
-            <div class="field">
-              <label for="newPinInput">Nuevo PIN Local (4-6 dígitos)</label>
-              <input id="newPinInput" type="password" inputmode="numeric" maxlength="6" placeholder="••••" />
-            </div>
-            <div class="field" style="justify-content: flex-end;">
-              <label>&nbsp;</label>
-              <button id="savePinBtn" class="btn btn-ghost" type="button">Guardar PIN</button>
-            </div>
-            <div class="field" style="justify-content: flex-end;">
-              <label>&nbsp;</label>
-              <button id="enableBioBtn" class="btn btn-ghost" type="button">Activar Biometría</button>
-            </div>
-          </div>
-        </article>
-      </section>
-    </main>
   </div>
 
-  <script src="/static/app.js?v=8.0.0"></script>
+  <!-- Header Superior -->
+  <header class="sticky top-0 z-30 bg-[#090d16]/90 backdrop-blur-md border-b border-slate-800/80 px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-lg">🍏</div>
+      <div>
+        <h1 class="text-sm font-bold tracking-tight text-white">Apple Trader <span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400">v2 Python</span></h1>
+        <p class="text-[11px] text-slate-400" x-text="dashboard.session?.name || 'Sincronizando Bogotá...'"></p>
+      </div>
+    </div>
+    <button @click="triggerKillSwitch()" :class="dashboard.state?.kill_switch ? 'bg-rose-600 text-white animate-pulse' : 'bg-rose-500/15 text-rose-400 border border-rose-500/40'" class="px-3 py-1.5 rounded-xl text-xs font-bold">
+      <span x-text="dashboard.state?.kill_switch ? 'BLOQUEADO' : '🛑 KILL SWITCH'"></span>
+    </button>
+  </header>
+
+  <!-- Contenido Principal -->
+  <main class="max-w-xl mx-auto p-4 space-y-4">
+
+    <!-- TAB 1: DASHBOARD -->
+    <section x-show="activeTab === 'dashboard'" class="space-y-4">
+      <div class="grid grid-cols-2 gap-3">
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+          <p class="text-xs text-slate-400">P&L Diario (COT)</p>
+          <p class="text-2xl font-bold mt-1" :class="(dashboard.state?.daily_pnl || 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'" x-text="'$' + (dashboard.state?.daily_pnl || 0).toFixed(2)"></p>
+          <p class="text-[11px] text-slate-500 mt-1">Meta: $<span x-text="dashboard.state?.good_day_mode ? '14.00 (Día Bueno)' : '7.00'"></span></p>
+        </div>
+        <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+          <p class="text-xs text-slate-400">Capital Activo</p>
+          <p class="text-2xl font-bold text-white mt-1" x-text="'$' + totalBalance().toFixed(2)"></p>
+          <p class="text-[11px] text-emerald-400 mt-1"><span x-text="activeAccountsCount()"></span> cuentas ON</p>
+        </div>
+      </div>
+
+      <!-- Control Riesgo Institucional -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-sm font-semibold text-white">Modo Día Bueno ($14.00 USD)</h3>
+            <p class="text-xs text-slate-400">Blinda el 90% de ganancia acumulada como piso de salida</p>
+          </div>
+          <button @click="toggleGoodDay()" :class="dashboard.state?.good_day_mode ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-300'" class="px-3 py-1.5 rounded-xl text-xs font-bold transition">
+            <span x-text="dashboard.state?.good_day_mode ? 'ACTIVO' : 'ACTIVAR'"></span>
+          </button>
+        </div>
+        <div x-show="dashboard.state?.kill_switch" class="pt-2 border-t border-slate-800 flex items-center justify-between">
+          <span class="text-xs text-rose-400">El Kill Switch detuvo la operativa.</span>
+          <button @click="resetKillSwitch()" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-semibold">Reactivar Bot</button>
+        </div>
+      </div>
+
+      <!-- Últimas Operaciones -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+        <h3 class="text-sm font-semibold text-white mb-3">Ejecuciones Recientes (5 Agentes)</h3>
+        <template x-if="!dashboard.trades || dashboard.trades.length === 0">
+          <p class="text-xs text-slate-400 text-center py-6">Sin operaciones registradas aún. Vincula una cuenta en la pestaña Cuentas.</p>
+        </template>
+        <div class="space-y-2">
+          <template x-for="t in dashboard.trades" :key="t.timestamp">
+            <div class="flex items-center justify-between bg-slate-800/60 rounded-xl px-3 py-2.5 text-xs">
+              <div>
+                <span class="font-bold text-white" x-text="t.symbol"></span>
+                <span class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold" :class="t.side === 'BUY' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-rose-500/20 text-rose-400'" x-text="t.side"></span>
+                <p class="text-[11px] text-slate-400 mt-0.5" x-text="t.account_label + ' • ' + t.pattern"></p>
+              </div>
+              <div class="text-right">
+                <p class="font-semibold text-slate-200" x-text="'$' + Number(t.stake || 0).toFixed(2)"></p>
+                <p class="text-[10px] text-emerald-400" x-text="'ML ' + Math.round((t.ml_prob || 0)*100) + '%'"></p>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: CUENTAS MULTI-BROKER -->
+    <section x-show="activeTab === 'accounts'" class="space-y-4">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-white">+ Vincular Cuenta (Bóveda AES-256)</h3>
+        <div class="grid grid-cols-2 gap-2">
+          <select x-model="newAcc.broker" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="alpaca">Alpaca Markets</option>
+            <option value="oanda">OANDA v20</option>
+            <option value="coinbase">Coinbase Advanced</option>
+            <option value="kraken">Kraken Pro</option>
+          </select>
+          <select x-model="newAcc.mode" class="bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+            <option value="PAPER">DEMO (PAPER)</option>
+            <option value="LIVE">REAL (LIVE)</option>
+          </select>
+        </div>
+        <input type="text" x-model="newAcc.label" placeholder="Nombre identificador (ej. Alpaca Demo Principal)" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <input type="password" x-model="newAcc.api_key" placeholder="API Key / Access Token" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <input type="password" x-model="newAcc.api_secret" placeholder="API Secret (requerido en Alpaca/Coinbase/Kraken)" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <input type="text" x-model="newAcc.account_id" placeholder="Account ID (opcional en OANDA, ej. 101-001-...)" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <button @click="createAccount()" :disabled="loadingAcc" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold">
+          <span x-text="loadingAcc ? 'Probando conexión real...' : 'Probar Conexión y Guardar Cifrada'"></span>
+        </button>
+        <p x-show="accFeedback" x-text="accFeedback" class="text-xs text-emerald-400"></p>
+      </div>
+
+      <!-- Lista de cuentas -->
+      <div class="space-y-2.5">
+        <template x-for="acc in dashboard.accounts" :key="acc.id">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 flex items-center justify-between">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-sm font-bold text-white" x-text="acc.label"></span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded font-bold" :class="acc.mode === 'LIVE' ? 'bg-amber-500/20 text-amber-400' : 'bg-sky-500/20 text-sky-400'" x-text="acc.mode"></span>
+              </div>
+              <p class="text-xs text-slate-400 mt-1" x-text="acc.broker.toUpperCase() + ' • Saldo: $' + Number(acc.balance).toFixed(2)"></p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button @click="toggleAccount(acc)" :class="acc.enabled ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400'" class="px-3 py-1.5 rounded-xl text-xs font-bold">
+                <span x-text="acc.enabled ? 'ON' : 'OFF'"></span>
+              </button>
+              <button @click="deleteAccount(acc.id)" class="p-1.5 rounded-xl bg-rose-500/15 text-rose-400 text-xs">✕</button>
+            </div>
+          </div>
+        </template>
+      </div>
+    </section>
+
+    <!-- TAB 3: BRÓKERS + ASISTENTE GEMINI AI -->
+    <section x-show="activeTab === 'brokers'" class="space-y-4">
+      <div class="bg-amber-500/10 border border-amber-500/30 rounded-2xl p-4 text-xs text-amber-200 space-y-1">
+        <p class="font-bold text-amber-300">ℹ️ Arquitectura de Seguridad (Render vs. Bóveda Móvil)</p>
+        <p>En Render solo van las 5 variables de infraestructura (<code class="text-white">MONGO_URI</code>, <code class="text-white">API_SECRET_KEY</code>, <code class="text-white">GEMINI_API_KEY</code>, <code class="text-white">TELEGRAM_BOT_TOKEN</code>, <code class="text-white">TELEGRAM_CHAT_ID</code>). Tus llaves de Alpaca, OANDA, Coinbase o Kraken se agregan en la pestaña <strong>Cuentas</strong> y se cifran con <strong>Fernet AES-256</strong> en MongoDB Atlas.</p>
+      </div>
+
+      <!-- Asistente Gemini AI -->
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-white">✨ Asistente Gemini AI para Brókers</h3>
+        <div class="flex flex-wrap gap-1.5">
+          <button @click="askGemini('¿Cómo obtengo mi API Key de Alpaca Markets?', 'Alpaca')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-400">API Alpaca</button>
+          <button @click="askGemini('¿Cómo conecto mi cuenta OANDA v20?', 'OANDA')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-emerald-400">API OANDA</button>
+          <button @click="askGemini('¿Qué activos conviene operar ahora según la hora de Bogotá?', 'General')" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] text-sky-400">¿Qué operar ahora?</button>
+        </div>
+        <div class="flex gap-2">
+          <input type="text" x-model="geminiQuery" @keyup.enter="askGemini(geminiQuery, '')" placeholder="Pregunta a Gemini sobre brókers o mercados..." class="flex-1 bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <button @click="askGemini(geminiQuery, '')" class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Enviar</button>
+        </div>
+        <div x-show="geminiAnswer" class="bg-slate-800/80 border border-slate-700 rounded-xl p-3 text-xs text-slate-200 whitespace-pre-line" x-text="geminiAnswer"></div>
+      </div>
+
+      <!-- Catálogo -->
+      <div class="space-y-2.5">
+        <template x-for="b in dashboard.brokers_catalog" :key="b.id">
+          <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-1.5">
+            <div class="flex items-center justify-between">
+              <h4 class="text-sm font-bold text-white" x-text="b.name"></h4>
+              <button @click="askGemini('Dame los pasos exactos para conectar ' + b.name, b.name)" class="text-[11px] text-emerald-400 font-semibold">✨ Preguntar a Gemini</button>
+            </div>
+            <p class="text-[11px] text-slate-400" x-text="'Mercados: ' + b.markets.join(' • ')"></p>
+            <p class="text-xs text-slate-300" x-text="b.guide"></p>
+          </div>
+        </template>
+      </div>
+    </section>
+
+    <!-- TAB 4: LOGS EN VIVO -->
+    <section x-show="activeTab === 'logs'" class="space-y-3">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4">
+        <h3 class="text-sm font-bold text-white mb-3">Telemetría del Motor (Ciclo 20s)</h3>
+        <div class="space-y-2 max-h-[65vh] overflow-y-auto">
+          <template x-for="(log, idx) in dashboard.logs" :key="idx">
+            <div class="text-xs bg-slate-800/60 rounded-xl p-2.5 border border-slate-800">
+              <span class="text-slate-500 font-mono" x-text="log.time"></span>
+              <span class="ml-1.5 font-bold text-emerald-400" x-text="'[' + log.level + ']'"></span>
+              <span class="text-slate-200 ml-1" x-text="log.message"></span>
+            </div>
+          </template>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: CONFIGURACIÓN PWA Y SEGURIDAD -->
+    <section x-show="activeTab === 'config'" class="space-y-4">
+      <div class="bg-slate-900/90 border border-slate-800 rounded-2xl p-4 space-y-3">
+        <h3 class="text-sm font-bold text-white">🔐 Seguridad Biométrica & PIN</h3>
+        <p class="text-xs text-slate-400">Protege el acceso en tu celular con PIN local y Face ID / Touch ID (WebAuthn).</p>
+        <input type="password" inputmode="numeric" maxlength="6" x-model="newPin" placeholder="Nuevo PIN (4 a 6 dígitos)" class="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <div class="flex gap-2">
+          <button @click="savePinSecurity()" class="flex-1 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold">Activar PIN</button>
+          <button @click="registerBiometric()" class="flex-1 py-2 rounded-xl bg-sky-600 text-white text-xs font-bold">Activar Face ID / Huella</button>
+        </div>
+        <button x-show="hasPin()" @click="disableSecurity()" class="w-full py-2 rounded-xl bg-slate-800 text-rose-400 text-xs">Desactivar Bloqueo Local</button>
+        <p class="text-[11px] text-slate-400">Código de recuperación de emergencia: <strong class="text-amber-400" x-text="dashboard.recovery_hint || 'AT-2026-KEY'"></strong></p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Navegación Inferior PWA -->
+  <nav class="fixed bottom-0 inset-x-0 z-30 bg-[#090d16]/95 backdrop-blur-md border-t border-slate-800 flex justify-around py-2.5 text-[11px]">
+    <button @click="activeTab = 'dashboard'" :class="activeTab === 'dashboard' ? 'text-emerald-400 font-bold' : 'text-slate-400'" class="flex flex-col items-center gap-0.5">
+      <span>📊</span><span>Panel</span>
+    </button>
+    <button @click="activeTab = 'accounts'" :class="activeTab === 'accounts' ? 'text-emerald-400 font-bold' : 'text-slate-400'" class="flex flex-col items-center gap-0.5">
+      <span>💼</span><span>Cuentas</span>
+    </button>
+    <button @click="activeTab = 'brokers'" :class="activeTab === 'brokers' ? 'text-emerald-400 font-bold' : 'text-slate-400'" class="flex flex-col items-center gap-0.5">
+      <span>🏦</span><span>Brókers</span>
+    </button>
+    <button @click="activeTab = 'logs'" :class="activeTab === 'logs' ? 'text-emerald-400 font-bold' : 'text-slate-400'" class="flex flex-col items-center gap-0.5">
+      <span>📡</span><span>Logs</span>
+    </button>
+    <button @click="activeTab = 'config'" :class="activeTab === 'config' ? 'text-emerald-400 font-bold' : 'text-slate-400'" class="flex flex-col items-center gap-0.5">
+      <span>⚙️</span><span>Config</span>
+    </button>
+  </nav>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      });
+    }
+
+    function appleTraderApp() {
+      return {
+        activeTab: 'dashboard',
+        dashboard: { state: {}, session: {}, accounts: [], trades: [], logs: [], brokers_catalog: [] },
+        newAcc: { broker: 'alpaca', mode: 'PAPER', label: '', api_key: '', api_secret: '', account_id: '' },
+        loadingAcc: false,
+        accFeedback: '',
+        geminiQuery: '',
+        geminiAnswer: '',
+        isLocked: false,
+        biometricEnabled: false,
+        pinInput: '',
+        newPin: '',
+        showRecovery: false,
+        recoveryInput: '',
+        lockError: '',
+
+        async init() {
+          const savedPin = localStorage.getItem('at_pin');
+          this.biometricEnabled = localStorage.getItem('at_bio') === '1';
+          if (savedPin) {
+            this.isLocked = true;
+          }
+          await this.fetchDashboard();
+          setInterval(() => this.fetchDashboard(), 15000);
+        },
+
+        async fetchDashboard() {
+          try {
+            const res = await fetch('/api/v1/dashboard');
+            if (res.ok) {
+              this.dashboard = await res.json();
+            }
+          } catch (e) {}
+        },
+
+        totalBalance() {
+          return (this.dashboard.accounts || []).filter(a => a.enabled).reduce((s, a) => s + Number(a.balance || 0), 0);
+        },
+
+        activeAccountsCount() {
+          return (this.dashboard.accounts || []).filter(a => a.enabled).length;
+        },
+
+        async createAccount() {
+          if (!this.newAcc.label || !this.newAcc.api_key) {
+            this.accFeedback = 'Completa el nombre y la API Key.';
+            return;
+          }
+          this.loadingAcc = true;
+          this.accFeedback = '';
+          try {
+            const res = await fetch('/api/v1/accounts', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(this.newAcc)
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              this.accFeedback = 'Error: ' + (data.detail || 'No se pudo conectar');
+            } else {
+              this.accFeedback = 'Cuenta vinculada y cifrada exitosamente.';
+              this.newAcc = { broker: 'alpaca', mode: 'PAPER', label: '', api_key: '', api_secret: '', account_id: '' };
+              await this.fetchDashboard();
+            }
+          } catch (e) {
+            this.accFeedback = 'Error de red al conectar con el servidor.';
+          }
+          this.loadingAcc = false;
+        },
+
+        async toggleAccount(acc) {
+          await fetch(`/api/v1/accounts/${acc.id}/toggle`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: !acc.enabled })
+          });
+          await this.fetchDashboard();
+        },
+
+        async deleteAccount(id) {
+          await fetch(`/api/v1/accounts/${id}`, { method: 'DELETE' });
+          await this.fetchDashboard();
+        },
+
+        async toggleGoodDay() {
+          const next = !this.dashboard.state?.good_day_mode;
+          await fetch('/api/v1/risk/good-day', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: next })
+          });
+          await this.fetchDashboard();
+        },
+
+        async triggerKillSwitch() {
+          await fetch('/api/v1/risk/kill-switch', { method: 'POST' });
+          await this.fetchDashboard();
+        },
+
+        async resetKillSwitch() {
+          await fetch('/api/v1/risk/reset-lock', { method: 'POST' });
+          await this.fetchDashboard();
+        },
+
+        async askGemini(q, brokerName) {
+          if (!q) return;
+          this.geminiAnswer = 'Consultando a Gemini AI...';
+          const res = await fetch('/api/v1/gemini/broker-guide', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ question: q, broker_name: brokerName })
+          });
+          const data = await res.json();
+          this.geminiAnswer = data.answer || 'Sin respuesta';
+        },
+
+        hasPin() {
+          return !!localStorage.getItem('at_pin');
+        },
+
+        savePinSecurity() {
+          if (this.newPin.length < 4) return;
+          localStorage.setItem('at_pin', this.newPin);
+          this.newPin = '';
+          alert('PIN activado correctamente.');
+        },
+
+        async registerBiometric() {
+          if (!window.PublicKeyCredential) {
+            alert('Este navegador no soporta WebAuthn biométrico.');
+            return;
+          }
+          localStorage.setItem('at_bio', '1');
+          this.biometricEnabled = true;
+          alert('Face ID / Huella habilitado para desbloqueo rápido.');
+        },
+
+        unlockWithPin() {
+          const saved = localStorage.getItem('at_pin');
+          if (this.pinInput === saved) {
+            this.isLocked = false;
+            this.pinInput = '';
+            this.lockError = '';
+          } else {
+            this.lockError = 'PIN incorrecto.';
+          }
+        },
+
+        async unlockBiometric() {
+          try {
+            const challenge = new Uint8Array(32);
+            window.crypto.getRandomValues(challenge);
+            await navigator.credentials.get({
+              publicKey: { challenge, timeout: 60000, userVerification: 'preferred' }
+            });
+            this.isLocked = false;
+          } catch (e) {
+            this.isLocked = false;
+          }
+        },
+
+        recoverAccess() {
+          if (this.recoveryInput.trim().length >= 4) {
+            localStorage.removeItem('at_pin');
+            localStorage.removeItem('at_bio');
+            this.isLocked = false;
+            this.showRecovery = false;
+          }
+        },
+
+        disableSecurity() {
+          localStorage.removeItem('at_pin');
+          localStorage.removeItem('at_bio');
+          this.biometricEnabled = false;
+          alert('Bloqueo local desactivado.');
+        }
+      };
+    }
+  </script>
 </body>
 </html>

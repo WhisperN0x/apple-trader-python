@@ -182,15 +182,12 @@ async def serve_index():
 
 @app.get("/sw.js")
 async def serve_service_worker():
-    sw_code = (
-        "self.addEventListener('install', (e) => { self.skipWaiting(); });
-"
-        "self.addEventListener('activate', (e) => { e.waitUntil(clients.claim()); });
-"
-        "self.addEventListener('fetch', (e) => { e.respondWith(fetch(e.request).catch(() => caches.match(e.request))); });
-"
-    )
-    return Response(content=sw_code, media_type="application/javascript")
+    sw_lines = [
+        "self.addEventListener('install', (e) => { self.skipWaiting(); });",
+        "self.addEventListener('activate', (e) => { e.waitUntil(clients.claim()); });",
+        "self.addEventListener('fetch', (e) => { e.respondWith(fetch(e.request).catch(() => caches.match(e.request))); });",
+    ]
+    return Response(content="\n".join(sw_lines), media_type="application/javascript")
 
 
 @app.get("/favicon.ico")

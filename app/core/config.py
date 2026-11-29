@@ -6,7 +6,7 @@ load_dotenv()
 
 class Settings:
     APP_NAME: str = "Apple Trader • Remy Neural Core"
-    VERSION: str = "7.2.1"
+    VERSION: str = "7.2.2"
     API_SECRET_KEY: str = os.getenv("API_SECRET_KEY", "apple-trader-2026")
     MASTER_RECOVERY_KEY: str = os.getenv("MASTER_RECOVERY_KEY", "Remy")
     MONGO_URI: str = os.getenv("MONGO_URI", "")

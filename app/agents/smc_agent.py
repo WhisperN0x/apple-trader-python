@@ -1,62 +1,87 @@
-import pandas as pd
 import numpy as np
+import pandas as pd
 
-class SMCAgent:
-    @staticmethod
-    def analyze(bars: list[dict]) -> dict:
-        if not bars or len(bars) < 25:
-            return {"signal": "HOLD", "confidence": 0.0, "reason": "Datos insuficientes (<25 velas)"}
 
-        df = pd.DataFrame(bars)
-        df["tr"] = np.maximum(
-            df["h"] - df["l"],
-            np.maximum(abs(df["h"] - df["c"].shift(1)), abs(df["l"] - df["c"].shift(1)))
-        )
-        atr = float(df["tr"].rolling(14).mean().iloc[-1])
+def analyze_smc_and_patterns(symbol: str, df: pd.DataFrame) -> dict:
+    close = df["close"].values
+    high = df["high"].values
+    low = df["low"].values
 
-        delta = df["c"].diff()
-        gain = delta.clip(lower=0).rolling(14).mean()
-        loss = (-delta.clip(upper=0)).rolling(14).mean()
-        rs = gain / (loss + 1e-9)
-        rsi = float((100 - (100 / (1 + rs))).iloc[-1])
+    tr = np.maximum(high[1:] - low[1:], np.maximum(np.abs(high[1:] - close[:-1]), np.abs(low[1:] - close[:-1])))
+    atr = float(np.mean(tr[-14:])) if len(tr) >= 14 else float(np.mean(tr))
+    last_price = float(close[-1])
+    atr_pct = (atr / last_price) * 100.0 if last_price > 0 else 0.1
 
-        recent = df.iloc[-15:]
-        swing_high = float(recent["h"].iloc[:-2].max())
-        swing_low = float(recent["l"].iloc[:-2].min())
-        last_close = float(df["c"].iloc[-1])
-        prev_close = float(df["c"].iloc[-2])
+    deltas = np.diff(close)
+    gains = np.where(deltas > 0, deltas, 0.0)
+    losses = np.where(deltas < 0, -deltas, 0.0)
+    avg_gain = np.mean(gains[-14:]) if len(gains) >= 14 else 0.0001
+    avg_loss = np.mean(losses[-14:]) if len(losses) >= 14 else 0.0001
+    rs = avg_gain / max(avg_loss, 1e-8)
+    rsi = float(100.0 - (100.0 / (1.0 + rs)))
 
-        if last_close > swing_high and prev_close <= swing_high and 45 <= rsi <= 68:
-            return {
-                "signal": "BUY",
-                "pattern": "BOS_BULLISH_W",
-                "confidence": 0.78,
-                "atr": round(atr, 5),
-                "rsi": round(rsi, 2),
-                "entry": last_close,
-                "sl": round(last_close - atr * 1.5, 5),
-                "tp": round(last_close + atr * 3.0, 5),
-                "reason": f"Ruptura alcista BOS sobre {swing_high:.4f} con RSI {rsi:.1f}"
-            }
+    ema_fast = pd.Series(close).ewm(span=9).mean().values
+    ema_slow = pd.Series(close).ewm(span=21).mean().values
+    ema_slope_pct = float(((ema_fast[-1] - ema_slow[-1]) / last_price) * 100.0)
 
-        if last_close < swing_low and prev_close >= swing_low and 32 <= rsi <= 55:
-            return {
-                "signal": "SELL",
-                "pattern": "BOS_BEARISH_M",
-                "confidence": 0.78,
-                "atr": round(atr, 5),
-                "rsi": round(rsi, 2),
-                "entry": last_close,
-                "sl": round(last_close + atr * 1.5, 5),
-                "tp": round(last_close - atr * 3.0, 5),
-                "reason": f"Ruptura bajista BOS bajo {swing_low:.4f} con RSI {rsi:.1f}"
-            }
+    swing_high_prev = float(np.max(high[-20:-5]))
+    swing_low_prev = float(np.min(low[-20:-5]))
+    recent_high = float(np.max(high[-5:]))
+    recent_low = float(np.min(low[-5:]))
 
-        return {
-            "signal": "HOLD",
-            "pattern": "CONSOLIDATION",
-            "confidence": 0.40,
-            "atr": round(atr, 5),
-            "rsi": round(rsi, 2),
-            "reason": f"Sin ruptura BOS confirmada (RSI={rsi:.1f})"
-        }
+    pattern = "ORDER_BLOCK"
+    side = "BUY" if ema_fast[-1] >= ema_slow[-1] else "SELL"
+    base_confidence = 0.62
+
+    if recent_high > swing_high_prev and close[-1] > ema_fast[-1]:
+        pattern = "BOS_BULLISH"
+        side = "BUY"
+        base_confidence = 0.72
+    elif recent_low < swing_low_prev and close[-1] < ema_fast[-1]:
+        pattern = "BOS_BEARISH"
+        side = "SELL"
+        base_confidence = 0.72
+    elif recent_low < swing_low_prev and close[-1] > swing_low_prev:
+        pattern = "LIQUIDITY_SWEEP_LOW"
+        side = "BUY"
+        base_confidence = 0.76
+    elif recent_high > swing_high_prev and close[-1] < swing_high_prev:
+        pattern = "LIQUIDITY_SWEEP_HIGH"
+        side = "SELL"
+        base_confidence = 0.76
+    elif rsi > 67 and ema_slope_pct < 0.05:
+        pattern = "M_PATTERN"
+        side = "SELL"
+        base_confidence = 0.69
+    elif rsi < 33 and ema_slope_pct > -0.05:
+        pattern = "N_PATTERN"
+        side = "BUY"
+        base_confidence = 0.69
+
+    sl_distance = max(atr * 1.4, last_price * 0.0015)
+    if side == "BUY":
+        stop_loss = round(last_price - sl_distance, 5)
+        take_profit = round(last_price + sl_distance * 2.2, 5)
+        ob_low = round(last_price - sl_distance * 0.75, 5)
+        ob_high = round(last_price - sl_distance * 0.15, 5)
+    else:
+        stop_loss = round(last_price + sl_distance, 5)
+        take_profit = round(last_price - sl_distance * 2.2, 5)
+        ob_low = round(last_price + sl_distance * 0.15, 5)
+        ob_high = round(last_price + sl_distance * 0.75, 5)
+
+    return {
+        "symbol": symbol,
+        "price": round(last_price, 5),
+        "side": side,
+        "pattern": pattern,
+        "atr": round(atr, 5),
+        "atr_pct": round(atr_pct, 4),
+        "rsi": round(rsi, 2),
+        "ema_slope_pct": round(ema_slope_pct, 4),
+        "base_confidence": round(base_confidence, 3),
+        "stop_loss": stop_loss,
+        "take_profit": take_profit,
+        "ob_low": ob_low,
+        "ob_high": ob_high,
+    }

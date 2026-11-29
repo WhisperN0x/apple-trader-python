@@ -2,628 +2,299 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Apple Trader • Remy Neural Core</title>
   <link rel="manifest" href="/static/manifest.json" />
-  <title>Apple Trader Neural Pro v9.0</title>
-  <style>
-    :root {
-      --bg: #000000;
-      --card: #121215;
-      --card-border: rgba(255, 255, 255, 0.09);
-      --text: #f5f5f7;
-      --muted: #8e8e93;
-      --green: #30d158;
-      --red: #ff453a;
-      --blue: #0a84ff;
-      --purple: #bf5af2;
-      --amber: #ffd60a;
-    }
-    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body {
-      margin: 0; padding: 0; height: 100dvh; overflow: hidden;
-      background: var(--bg); color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
-      overscroll-behavior: none;
-    }
-    .app-shell {
-      display: flex; flex-direction: column; height: 100dvh;
-      padding-top: env(safe-area-inset-top);
-      padding-bottom: env(safe-area-inset-bottom);
-    }
-    header {
-      display: flex; justify-content: space-between; align-items: center;
-      padding: 12px 16px; border-bottom: 1px solid var(--card-border);
-      background: rgba(10, 10, 12, 0.9); backdrop-filter: blur(18px);
-    }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
-    .pill {
-      font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 999px;
-      background: rgba(255,255,255,0.08); color: var(--muted);
-    }
-    .pill.live { background: rgba(48, 209, 88, 0.16); color: var(--green); }
-    main {
-      flex: 1; overflow-y: auto; padding: 14px 16px 88px 16px;
-    }
-    .view { display: none; flex-direction: column; gap: 12px; }
-    .view.active { display: flex; }
-    .card {
-      background: var(--card); border: 1px solid var(--card-border);
-      border-radius: 18px; padding: 14px;
-    }
-    .label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-    .hero-num { font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 4px 0; }
-    .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    button {
-      border: none; border-radius: 12px; padding: 11px 14px; font-size: 14px; font-weight: 600;
-      cursor: pointer; color: #fff; background: var(--blue); display: inline-flex;
-      align-items: center; justify-content: center; gap: 6px;
-    }
-    button.green { background: var(--green); color: #000; }
-    button.red { background: var(--red); }
-    button.ghost { background: rgba(255,255,255,0.08); color: var(--text); }
-    button.small { padding: 7px 10px; font-size: 12px; border-radius: 9px; }
-    input, select {
-      width: 100%; background: #1c1c21; border: 1px solid var(--card-border);
-      color: var(--text); border-radius: 11px; padding: 10px 12px; font-size: 14px;
-      margin-top: 4px; margin-bottom: 10px;
-    }
-    .asset-panel {
-      background: linear-gradient(180deg, #16161b 0%, #101014 100%);
-      border: 1px solid rgba(10, 132, 255, 0.28);
-      border-radius: 18px; padding: 14px;
-    }
-    .badge {
-      font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 8px;
-      background: rgba(191, 90, 242, 0.16); color: var(--purple);
-    }
-    .toast {
-      position: fixed; top: 14px; left: 16px; right: 16px; z-index: 99;
-      background: #1f1f26; border: 1px solid rgba(255,255,255,0.16);
-      padding: 12px 14px; border-radius: 14px; font-size: 13px;
-      transform: translateY(-140%); transition: transform 0.25s ease;
-    }
-    .toast.show { transform: translateY(0); }
-    nav {
-      position: fixed; bottom: 0; left: 0; right: 0;
-      padding: 8px 6px calc(8px + env(safe-area-inset-bottom)) 6px;
-      background: rgba(12, 12, 15, 0.94); backdrop-filter: blur(20px);
-      border-top: 1px solid var(--card-border);
-      display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
-    }
-    .tab {
-      background: transparent; color: var(--muted); flex-direction: column;
-      font-size: 10px; padding: 6px 2px; gap: 4px;
-    }
-    .tab.active { color: var(--blue); }
-    .chat-box { display: flex; flex-direction: column; gap: 8px; max-height: 52dvh; overflow-y: auto; }
-    .msg { padding: 10px 12px; border-radius: 14px; font-size: 13px; line-height: 1.4; }
-    .msg.user { background: var(--blue); align-self: flex-end; max-width: 82%; }
-    .msg.bot { background: #1d1d24; align-self: flex-start; max-width: 88%; }
-  </style>
+  <link rel="stylesheet" href="/static/css/tokens.css" />
+  <link rel="stylesheet" href="/static/css/app.css" />
 </head>
 <body>
-  <div id="toast" class="toast"></div>
-  <div class="app-shell">
-    <header>
-      <div class="brand">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0a84ff" stroke-width="2">
-          <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
-          <polyline points="16 7 22 7 22 13"></polyline>
-        </svg>
-        <span>Apple Trader v9</span>
+  <div id="authModal" class="auth-modal">
+    <div class="auth-card">
+      <h2 style="margin-bottom:0.4rem;">🍏 Apple Trader • Acceso Seguro</h2>
+      <p style="font-size:0.84rem;color:#94a3b8;margin-bottom:1rem;">
+        Ingresa tu <strong>API_SECRET_KEY</strong> configurada en Render o tu clave maestra de recuperación (<strong>Remy</strong>).
+      </p>
+      <div class="field" style="margin-bottom:0.85rem;">
+        <label>Clave de Acceso</label>
+        <input id="authKeyInput" type="password" placeholder="API_SECRET_KEY o Remy" />
       </div>
-      <span id="botStatusPill" class="pill">EN PAUSA</span>
-    </header>
-
-    <main>
-      <section id="view-home" class="view active">
-        <div class="card">
-          <div class="label">Capital Activo Consolidado</div>
-          <div id="totalBalance" class="hero-num">$0.00</div>
-          <div class="row">
-            <span class="label">PnL Hoy: <strong id="dailyPnl" style="color:var(--text)">$0.00</strong></span>
-            <span class="label">Piso Trailing: <strong id="trailingFloor" style="color:var(--amber)">-$3.50</strong></span>
-          </div>
-          <div class="grid-2" style="margin-top:12px;">
-            <button id="btnStartBot" class="green" onclick="controlBot('start')">Operar Autónomo</button>
-            <button class="red" onclick="controlBot('kill')">Kill-Switch</button>
-          </div>
-          <button id="btnDirectExec" class="ghost" style="width:100%;margin-top:8px;font-size:12px;" onclick="toggleDirectExec()">
-            Modo Ejecución: Simulación Shadow (Toca para activar API Real)
-          </button>
-        </div>
-
-        <div class="card">
-          <div class="row">
-            <div>
-              <div class="label">Cerebro Autónomo: Velas Reales + Redes Neuronales + Gemini</div>
-              <div id="neuralSummary" style="font-size:13px; margin-top:4px; color:var(--text);">
-                Modo Observación activo (0 / 12 cierres). Vigilante TP/SL y Break-Even activos cada 10s.
-              </div>
-            </div>
-            <span id="neuralAccBadge" class="badge">AUTO v9</span>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="label" style="margin-bottom:8px;">Operaciones Abiertas y Recientes</div>
-          <div id="tradesList" style="font-size:13px; color:var(--muted);">Sin operaciones registradas aún.</div>
-        </div>
-      </section>
-
-      <section id="view-assets" class="view">
-        <div class="card">
-          <div class="label" style="margin-bottom:6px;">Generar Panel Propio de Activo (Velas Reales)</div>
-          <input id="newAssetSymbol" placeholder="Ej. BTC/USD, ETH/USD, XAU/USD, AAPL, EUR/USD" />
-          <div class="grid-2">
-            <select id="newAssetTf">
-              <option value="5m">Timeframe 5m</option>
-              <option value="15m" selected>Timeframe 15m</option>
-              <option value="1h">Timeframe 1h</option>
-              <option value="4h">Timeframe 4h</option>
-            </select>
-            <select id="newAssetBroker">
-              <option value="binance">Feed Binance Real</option>
-              <option value="coinbase">Feed Coinbase Real</option>
-              <option value="oanda">Feed OANDA (Forex/Oro)</option>
-              <option value="alpaca">Feed Alpaca (Acciones)</option>
-            </select>
-          </div>
-          <button style="width:100%;" onclick="addAssetPanel()">Crear Panel con Datos Reales</button>
-        </div>
-        <div id="assetsContainer" style="display:flex; flex-direction:column; gap:12px;"></div>
-      </section>
-
-      <section id="view-accounts" class="view">
-        <div class="card">
-          <div class="label" style="margin-bottom:8px;">Conectar Cuenta (Cifrado Fernet AES-256 + HMAC-SHA256)</div>
-          <input id="accName" placeholder="Nombre (ej. Alpaca Práctica, Binance Spot, Coinbase)" />
-          <div class="grid-2">
-            <select id="accBroker">
-              <option value="alpaca">Alpaca Markets</option>
-              <option value="oanda">OANDA</option>
-              <option value="binance">Binance (HMAC-SHA256)</option>
-              <option value="coinbase">Coinbase Advanced (HMAC)</option>
-              <option value="kraken">Kraken Pro</option>
-            </select>
-            <select id="accMode">
-              <option value="PAPER">PAPER (Demo / Testnet)</option>
-              <option value="LIVE">LIVE (Real)</option>
-            </select>
-          </div>
-          <div class="grid-2">
-            <input id="accBalance" type="number" value="1000" placeholder="Saldo inicial USD" />
-            <input id="accRisk" type="number" step="0.1" value="1.0" placeholder="Riesgo % por trade" />
-          </div>
-          <input id="accKey" placeholder="API Key" />
-          <input id="accSecret" type="password" placeholder="API Secret / HMAC Key" />
-          <input id="accExtId" placeholder="Account ID (requerido en OANDA)" />
-          <button style="width:100%;" onclick="addAccount()">Guardar Cuenta Cifrada</button>
-        </div>
-
-        <div id="accountsContainer" style="display:flex; flex-direction:column; gap:10px;"></div>
-      </section>
-
-      <section id="view-settings" class="view">
-        <div class="card">
-          <div class="label" style="margin-bottom:10px;">Parámetros de Riesgo y Autonomía</div>
-          <div class="grid-2">
-            <div>
-              <div class="label">Meta Diaria (USD)</div>
-              <input id="cfgTarget" type="number" step="0.5" value="7.0" />
-            </div>
-            <div>
-              <div class="label">Pérdida Máx Día (USD)</div>
-              <input id="cfgMaxLoss" type="number" step="0.5" value="-3.5" />
-            </div>
-          </div>
-          <div class="grid-2">
-            <div>
-              <div class="label">Umbral IA Mínimo (%)</div>
-              <input id="cfgMinConf" type="number" step="1" value="62" />
-            </div>
-            <div>
-              <div class="label">Break-Even en (R)</div>
-              <input id="cfgBeR" type="number" step="0.1" value="1.2" />
-            </div>
-          </div>
-          <div class="grid-2">
-            <div>
-              <div class="label">Máx Trades Simultáneos</div>
-              <input id="cfgMaxTrades" type="number" step="1" value="3" />
-            </div>
-            <div>
-              <div class="label">Máx por Grupo Correlado</div>
-              <input id="cfgMaxCorr" type="number" step="1" value="1" />
-            </div>
-          </div>
-          <div class="label">Protección Trailing Lock (%)</div>
-          <input id="cfgTrailRatio" type="number" step="5" value="70" />
-          <button style="width:100%;" onclick="saveRiskSettings()">Guardar Ajustes de Riesgo</button>
-        </div>
-      </section>
-
-      <section id="view-chat" class="view">
-        <div class="card">
-          <div class="label" style="margin-bottom:8px;">Copiloto Gemini conectado a Redes Neuronales</div>
-          <div id="chatBox" class="chat-box">
-            <div class="msg bot">Hola Fabián. Apple Trader v9.0 listo: velas reales, apertura autónoma por candados IA, filtro anti-correlación, Break-Even automático y cierre TP/SL cada 10 segundos.</div>
-          </div>
-          <div class="row" style="margin-top:10px;">
-            <input id="chatInput" placeholder="Ej. Analiza BTC/USD o Operar..." style="margin:0;" onkeypress="if(event.key==='Enter') sendChat()" />
-            <button onclick="sendChat()">Enviar</button>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <nav>
-      <button class="tab active" onclick="switchTab('home', this)">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-        Inicio
-      </button>
-      <button class="tab" onclick="switchTab('assets', this)">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-        Activos
-      </button>
-      <button class="tab" onclick="switchTab('accounts', this)">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-        Cuentas
-      </button>
-      <button class="tab" onclick="switchTab('settings', this)">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        Riesgo
-      </button>
-      <button class="tab" onclick="switchTab('chat', this)">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        Gemini IA
-      </button>
-    </nav>
+      <button id="btnAuthSubmit" class="btn btn--primary" style="width:100%;">Desbloquear Plataforma</button>
+      <p id="authError" style="color:#fb7185;font-size:0.8rem;margin-top:0.6rem;"></p>
+    </div>
   </div>
 
-  <script>
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.classList.add('show');
-      setTimeout(() => el.classList.remove('show'), 2800);
-    }
-
-    function switchTab(name, btn) {
-      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
-      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-      document.getElementById('view-' + name).classList.add('active');
-      btn.classList.add('active');
-    }
-
-    function renderInstitutionalChart(a) {
-      const candles = a.candles || [];
-      if (candles.length < 2) return '';
-      const levels = [
-        ...candles,
-        a.stop_loss,
-        a.take_profit,
-        a.ob_low,
-        a.ob_high,
-      ].filter(v => typeof v === 'number' && !isNaN(v));
-
-      const min = Math.min(...levels);
-      const max = Math.max(...levels);
-      const span = (max - min) || 1;
-      const toY = (val) => (96 - ((val - min) / span) * 84).toFixed(1);
-
-      const pts = candles.map((v, i) => {
-        const x = ((i / (candles.length - 1)) * 300).toFixed(1);
-        return `${x},${toY(v)}`;
-      }).join(' ');
-
-      const yEntry = toY(a.last_price);
-      const ySL = toY(a.stop_loss);
-      const yTP = toY(a.take_profit);
-      const yObTop = toY(Math.max(a.ob_high || a.last_price, a.ob_low || a.last_price));
-      const yObBot = toY(Math.min(a.ob_high || a.last_price, a.ob_low || a.last_price));
-      const obHeight = Math.max(Math.abs(parseFloat(yObBot) - parseFloat(yObTop)), 4).toFixed(1);
-
-      return `
-        <svg style="width:100%;height:108px;margin:8px 0;background:#0b0b0e;border-radius:12px;" viewBox="0 0 300 104" preserveAspectRatio="none">
-          <rect x="0" y="${yObTop}" width="300" height="${obHeight}" fill="rgba(10,132,255,0.18)" />
-          <line x1="0" y1="${yTP}" x2="300" y2="${yTP}" stroke="#30d158" stroke-width="1" stroke-dasharray="4 3" />
-          <line x1="0" y1="${yEntry}" x2="300" y2="${yEntry}" stroke="#ffffff" stroke-width="1" stroke-dasharray="2 2" />
-          <line x1="0" y1="${ySL}" x2="300" y2="${ySL}" stroke="#ff453a" stroke-width="1" stroke-dasharray="4 3" />
-          <polyline fill="none" stroke="#0a84ff" stroke-width="2.2" points="${pts}" />
-        </svg>
-        <div class="row" style="font-size:11px;color:var(--muted);margin-bottom:6px;">
-          <span style="color:var(--green)">TP: ${a.take_profit}</span>
-          <span style="color:var(--blue)">Zona SMC: ${a.ob_low} - ${a.ob_high}</span>
-          <span style="color:var(--red)">SL: ${a.stop_loss}</span>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="topbar__brand">
+        <span style="font-size:1.6rem;">🍏</span>
+        <div>
+          <div class="topbar__title">Apple Trader • Remy Neural Core</div>
+          <div class="topbar__subtitle">Multi-Activo & Multi-Cuenta (PAPER / LIVE) • Python FastAPI + MLP/RF</div>
         </div>
-      `;
-    }
+      </div>
+      <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
+        <span id="globalBotBadge" class="badge badge--paused">⏸ BOT EN PAUSA</span>
+        <button id="btnMainBotToggle" class="btn btn--primary" data-running="0">▶ Operar Bot Ahora</button>
+      </div>
+    </header>
 
-    async function refreshDashboard() {
-      const res = await fetch('/api/v1/dashboard');
-      const data = await res.json();
-      const st = data.bot_state;
+    <nav class="nav-tabs">
+      <button class="nav-tabs__btn nav-tabs__btn--active" data-tab="principal">🏠 Principal</button>
+      <button class="nav-tabs__btn" data-tab="cuentas">💳 Cuentas</button>
+      <button class="nav-tabs__btn" data-tab="graficos">📈 Gráficos</button>
+      <button class="nav-tabs__btn" data-tab="info">📊 Info Trading</button>
+      <button class="nav-tabs__btn" data-tab="remy">🧠 Chat Remy</button>
+      <button class="nav-tabs__btn" data-tab="tutorial">🎓 Tutorial & Ajustes</button>
+    </nav>
 
-      document.getElementById('totalBalance').textContent = `$${data.total_balance.toFixed(2)}`;
-      const pnl = st.daily_pnl || 0;
-      const pnlEl = document.getElementById('dailyPnl');
-      pnlEl.textContent = `${pnl >= 0 ? '+' : ''}$${pnl.toFixed(2)}`;
-      pnlEl.style.color = pnl >= 0 ? 'var(--green)' : 'var(--red)';
-      document.getElementById('trailingFloor').textContent = `$${(st.trailing_floor ?? -3.5).toFixed(2)}`;
-
-      if (document.activeElement.tagName !== 'INPUT') {
-        document.getElementById('cfgTarget').value = st.daily_target ?? 7.0;
-        document.getElementById('cfgMaxLoss').value = st.max_daily_loss ?? -3.5;
-        document.getElementById('cfgMinConf').value = Math.round((st.min_neural_confidence ?? 0.62) * 100);
-        document.getElementById('cfgBeR').value = st.break_even_r ?? 1.2;
-        document.getElementById('cfgMaxTrades').value = st.max_concurrent_trades ?? 3;
-        document.getElementById('cfgMaxCorr').value = st.max_per_correlation_group ?? 1;
-        document.getElementById('cfgTrailRatio').value = Math.round((st.trailing_lock_ratio ?? 0.70) * 100);
-      }
-
-      const pill = document.getElementById('botStatusPill');
-      if (st.is_running) {
-        pill.textContent = 'OPERANDO';
-        pill.classList.add('live');
-      } else {
-        pill.textContent = 'EN PAUSA';
-        pill.classList.remove('live');
-      }
-
-      const dirBtn = document.getElementById('btnDirectExec');
-      if (st.direct_execution_enabled) {
-        dirBtn.textContent = 'Modo Ejecución: API DIRECTA BRÓKER ACTIVA';
-        dirBtn.style.color = 'var(--amber)';
-      } else {
-        dirBtn.textContent = 'Modo Ejecución: Simulación Shadow (Toca para activar API Real)';
-        dirBtn.style.color = 'var(--text)';
-      }
-
-      const ns = data.neural_status;
-      document.getElementById('neuralSummary').textContent = ns.is_trained
-        ? `Red Neuronal MLP + RandomForest + ${ns.sequence_backend} entrenada (${ns.train_count} muestras, ${ns.accuracy}% precisión). Auto-cierre TP/SL y Break-Even activos.`
-        : `Modo Observación (${ns.train_count}/${ns.min_required} muestras). Usa "Backtest 300v" en tus activos para pre-entrenar al instante.`;
-
-      const assetsBox = document.getElementById('assetsContainer');
-      assetsBox.innerHTML = data.assets.length === 0
-        ? `<div class="card" style="color:var(--muted);font-size:13px;">Aún no has generado paneles de activos. Crea uno arriba (ej. BTC/USD o XAU/USD).</div>`
-        : data.assets.map(a => `
-          <div class="asset-panel">
-            <div class="row">
-              <div>
-                <strong style="font-size:17px;">${a.symbol}</strong>
-                <span class="badge" style="margin-left:6px;">${a.last_signal}</span>
-                <div style="font-size:10px;color:var(--muted);margin-top:2px;">Feed: ${a.feed_source || 'LIVE'} • ${a.timeframe}</div>
-              </div>
-              <strong style="font-size:17px;font-variant-numeric:tabular-nums;">$${a.last_price}</strong>
-            </div>
-            ${renderInstitutionalChart(a)}
-            <div class="row" style="font-size:12px;color:var(--muted);margin-bottom:8px;">
-              <span>IA: <strong style="color:var(--purple)">${a.neural_prob}%</strong> (Seq 50v: ${a.seq_prob || a.neural_prob}% | Agot: ${a.exhaustion_score || 0}%)</span>
-              <span>Sesgo: <strong style="color:${a.last_side==='BUY'?'var(--green)':'var(--red)'}">${a.last_side}</strong></span>
-            </div>
-            ${a.last_backtest ? `
-              <div style="font-size:11px;color:var(--green);margin-bottom:6px;">
-                Backtest 300v: WinRate ${a.last_backtest.win_rate}% | PF ${a.last_backtest.profit_factor} | ${a.last_backtest.total_trades} trades ($${a.last_backtest.net_pnl_usd})
-              </div>` : ''}
-            <div style="font-size:12px;color:#c7c7cc;background:rgba(255,255,255,0.04);padding:8px;border-radius:10px;margin-bottom:10px;">
-              ${a.gemini_note || ''}
-            </div>
-            ${a.active_position ? `
-              <div style="font-size:12px;color:var(--amber);margin-bottom:8px;">
-                Posición activa (${a.active_position.side}) en ${a.active_position.accounts_count} cuenta(s) | SL: ${a.active_position.stop_loss} | TP: ${a.active_position.take_profit}
-              </div>` : ''}
-            <div class="grid-2" style="margin-bottom:8px;">
-              <button class="green small" onclick="executeOrder('${a.id}','BUY')">Comprar (BUY)</button>
-              <button class="red small" onclick="executeOrder('${a.id}','SELL')">Vender (SELL)</button>
-            </div>
-            <div class="grid-2" style="margin-bottom:6px;">
-              <button class="ghost small" onclick="replayAsset('${a.id}')">Replay en Vivo</button>
-              <button class="ghost small" style="color:var(--purple);" onclick="backtestAsset('${a.id}')">Backtest 300v</button>
-            </div>
-            <div class="grid-2">
-              <button class="ghost small" onclick="togglePauseAsset('${a.id}')">${a.paused ? 'Reanudar' : 'Pausar'}</button>
-              <button class="ghost small" style="color:var(--red);" onclick="deleteAsset('${a.id}')">Eliminar</button>
-            </div>
+    <section id="panel-principal" class="tab-panel">
+      <div class="card">
+        <div class="card__title">Control Central de Ejecución</div>
+        <div id="pauseReasonBox" class="card__desc">Cargando estado del motor autónomo...</div>
+        <div class="grid-4">
+          <div class="metric-box">
+            <div class="metric-box__label">Balance Consolidado</div>
+            <div id="kpiBalance" class="metric-box__value">$0.00</div>
+            <div class="metric-box__hint">Saldo disponible en cuentas</div>
           </div>
-        `).join('');
-
-      const accBox = document.getElementById('accountsContainer');
-      accBox.innerHTML = data.accounts.length === 0
-        ? `<div class="card" style="color:var(--muted);font-size:13px;">No hay cuentas conectadas.</div>`
-        : data.accounts.map(c => `
-          <div class="card">
-            <div class="row">
-              <div>
-                <strong>${c.name}</strong>
-                <div style="font-size:12px;color:var(--muted);">${c.broker.toUpperCase()} • ${c.mode} • Riesgo ${c.risk_pct}%</div>
-              </div>
-              <div style="text-align:right;">
-                <strong>$${c.balance.toFixed(2)}</strong>
-                <div style="margin-top:4px;">
-                  <button class="small ${c.enabled ? 'green' : 'ghost'}" onclick="toggleAccount('${c.id}')">${c.enabled ? 'ON' : 'OFF'}</button>
-                  <button class="small ghost" style="color:var(--red);" onclick="deleteAccount('${c.id}')">X</button>
-                </div>
-              </div>
-            </div>
+          <div class="metric-box">
+            <div class="metric-box__label">Equidad Total</div>
+            <div id="kpiEquity" class="metric-box__value">$0.00</div>
+            <div class="metric-box__hint">Balance + flotante en vivo</div>
           </div>
-        `).join('');
-
-      const trBox = document.getElementById('tradesList');
-      trBox.innerHTML = data.recent_trades.length === 0
-        ? 'Sin operaciones registradas aún.'
-        : data.recent_trades.map(t => `
-          <div style="padding:8px 0;border-bottom:1px solid var(--card-border);">
-            <div class="row">
-              <span><strong>${t.symbol}</strong> (${t.side}) • ${t.account_name} ${t.auto_triggered ? '• AUTO' : ''}</span>
-              <span style="color:${t.result==='WIN'?'var(--green)':t.result==='LOSS'?'var(--red)':'var(--amber)'}">${t.result} ${t.status==='CLOSED' ? `($${t.pnl_usd})` : ''}</span>
-            </div>
-            <div style="font-size:11px;color:var(--muted);">
-              SL: ${t.stop_loss} | TP: ${t.take_profit} ${t.break_even_applied ? '• BE Protegido' : ''}
-            </div>
-            ${t.status === 'OPEN' ? `
-              <div class="row" style="margin-top:6px;">
-                <button class="green small" style="flex:1;" onclick="closeTrade('${t.id}','WIN',${(t.risk_usd*2.2).toFixed(2)})">Cerrar WIN (+$${(t.risk_usd*2.2).toFixed(2)})</button>
-                <button class="red small" style="flex:1;" onclick="closeTrade('${t.id}','LOSS',${(-t.risk_usd).toFixed(2)})">Cerrar LOSS (-$${t.risk_usd.toFixed(2)})</button>
-              </div>` : ''}
+          <div class="metric-box">
+            <div class="metric-box__label">Ganancia / Pérdida Hoy</div>
+            <div id="kpiDailyPnl" class="metric-box__value">$0.00</div>
+            <div class="metric-box__hint">Resultado neto de la sesión</div>
           </div>
-        `).join('');
-    }
+          <div class="metric-box">
+            <div class="metric-box__label">Win Rate Neuronal</div>
+            <div id="kpiWinRate" class="metric-box__value">0%</div>
+            <div class="metric-box__hint">Porcentaje de aciertos</div>
+          </div>
+        </div>
+      </div>
 
-    async function controlBot(action) {
-      await fetch(`/api/v1/bot/toggle?action=${action}`, { method: 'POST' });
-      showToast(action === 'start' ? 'Modo autónomo activado' : 'Kill-Switch: Bot detenido');
-      refreshDashboard();
-    }
+      <div class="card">
+        <div class="card__title">Tus Cuentas Conectadas (Operar / Detener Rápido)</div>
+        <div class="card__desc">Activa o detén cada cuenta individualmente. Al pulsar Operar, el motor analiza y ejecuta cada 15 segundos.</div>
+        <div id="homeAccountsList" class="grid-2"></div>
+      </div>
+    </section>
 
-    async function toggleDirectExec() {
-      const res = await fetch('/api/v1/bot/direct-execution', { method: 'POST' });
-      const data = await res.json();
-      showToast(data.direct_execution_enabled ? 'Envío directo por API activado' : 'Modo simulación activado');
-      refreshDashboard();
-    }
+    <section id="panel-cuentas" class="tab-panel hidden">
+      <div class="card">
+        <div class="card__title">Registrar Nueva Cuenta Multi-Activo (PAPER / LIVE)</div>
+        <div class="card__desc">
+          Tus credenciales se cifran con <strong>Fernet AES-256</strong> antes de guardarse en MongoDB Atlas. Al guardar, se crea su tarjeta de balance y se genera automáticamente el gráfico de su activo.
+        </div>
+        <form id="accountForm" class="form-grid">
+          <div class="field">
+            <label>Nombre de la Cuenta</label>
+            <input id="accName" required placeholder="Ej: Alpaca Demo Principal" />
+          </div>
+          <div class="field">
+            <label>Bróker / Conector</label>
+            <select id="accBroker">
+              <option value="ALPACA">Alpaca Markets (Acciones & Cripto)</option>
+              <option value="OANDA">OANDA (Forex, Oro e Índices)</option>
+              <option value="SIMULATOR">Simulador Multi-Activo Instantáneo</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Modo de Operación</label>
+            <select id="accMode">
+              <option value="PAPER">PAPER (Demo sin riesgo)</option>
+              <option value="LIVE">LIVE (Cuenta Real)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Saldo Inicial (USD)</label>
+            <input id="accBalance" type="number" step="0.01" value="1000" required />
+          </div>
+          <div class="field">
+            <label>Activo Principal</label>
+            <select id="accSymbol">
+              <option value="AAPL">AAPL (Apple)</option>
+              <option value="NVDA">NVDA (NVIDIA)</option>
+              <option value="BTC/USD">BTC/USD (Bitcoin)</option>
+              <option value="ETH/USD">ETH/USD (Ethereum)</option>
+              <option value="EUR_USD">EUR/USD (Euro Dólar)</option>
+              <option value="XAU_USD">XAU/USD (Oro)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>API Key (Opcional en Simulador)</label>
+            <input id="accApiKey" placeholder="PK..." />
+          </div>
+          <div class="field">
+            <label>API Secret / Account ID</label>
+            <input id="accApiSecret" type="password" placeholder="••••••••" />
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <button type="submit" class="btn btn--primary">+ Guardar Cuenta y Generar Gráfico</button>
+          </div>
+        </form>
+      </div>
 
-    async function saveRiskSettings() {
-      await fetch('/api/v1/settings/risk', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          daily_target: parseFloat(document.getElementById('cfgTarget').value || '7.0'),
-          max_daily_loss: parseFloat(document.getElementById('cfgMaxLoss').value || '-3.5'),
-          trailing_lock_ratio: parseFloat(document.getElementById('cfgTrailRatio').value || '70') / 100.0,
-          min_neural_confidence: parseFloat(document.getElementById('cfgMinConf').value || '62') / 100.0,
-          max_concurrent_trades: parseInt(document.getElementById('cfgMaxTrades').value || '3', 10),
-          max_per_correlation_group: parseInt(document.getElementById('cfgMaxCorr').value || '1', 10),
-          break_even_r: parseFloat(document.getElementById('cfgBeR').value || '1.2'),
-        })
-      });
-      showToast('Parámetros de riesgo guardados');
-      refreshDashboard();
-    }
+      <div class="card">
+        <div class="card__title">Tarjetas de Cuentas Registradas</div>
+        <div id="accountsPanelList" class="grid-2"></div>
+      </div>
+    </section>
 
-    async function addAssetPanel() {
-      const sym = document.getElementById('newAssetSymbol').value.trim();
-      if (!sym) return;
-      document.getElementById('newAssetSymbol').value = '';
-      await fetch('/api/v1/assets', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          symbol: sym,
-          timeframe: document.getElementById('newAssetTf').value,
-          broker_hint: document.getElementById('newAssetBroker').value,
-        })
-      });
-      showToast(`Panel creado para ${sym.toUpperCase()}`);
-      refreshDashboard();
-    }
+    <section id="panel-graficos" class="tab-panel hidden">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.65rem;margin-bottom:0.75rem;">
+          <div>
+            <div class="card__title">Gráfico en Vivo + Niveles Neuronales (Entrada, SL y TP)</div>
+            <div id="chartMeta" class="card__desc" style="margin-bottom:0;">Cargando velas del mercado...</div>
+          </div>
+          <div style="display:flex;gap:0.5rem;">
+            <select id="chartSymbolSelect" style="background:#0f172a;color:#fff;border:1px solid rgba(148,163,184,0.2);border-radius:10px;padding:0.5rem;">
+              <option value="AAPL">AAPL</option>
+              <option value="NVDA">NVDA</option>
+              <option value="TSLA">TSLA</option>
+              <option value="BTC/USD">BTC/USD</option>
+              <option value="ETH/USD">ETH/USD</option>
+              <option value="EUR_USD">EUR_USD</option>
+              <option value="XAU_USD">XAU_USD</option>
+            </select>
+            <button id="btnRefreshChart" class="btn btn--secondary btn--sm">🔄 Actualizar</button>
+          </div>
+        </div>
+        <div class="chart-wrapper">
+          <canvas id="marketChart"></canvas>
+        </div>
+      </div>
+    </section>
 
-    async function backtestAsset(id) {
-      showToast('Ejecutando backtest de 300 velas y entrenando IA...');
-      const res = await fetch(`/api/v1/assets/${id}/backtest?pretrain=true`, { method: 'POST' });
-      const data = await res.json();
-      if (res.ok) {
-        showToast(`Backtest listo: WinRate ${data.report.win_rate}% | PF ${data.report.profit_factor}`);
-      } else {
-        showToast(data.detail || 'Error en backtest');
-      }
-      refreshDashboard();
-    }
+    <section id="panel-info" class="tab-panel hidden">
+      <div class="card">
+        <div class="card__title">Centro de Inteligencia de Trading (Explicado Simple)</div>
+        <div class="card__desc">
+          Aquí tienes todo lo que ocurre en tus cuentas sin necesidad de ser experto en bolsa. Cada tarjeta explica qué significa el número y cómo te protege.
+        </div>
+        <div class="grid-4">
+          <div class="metric-box">
+            <div class="metric-box__label">Factor de Beneficio</div>
+            <div id="infoProfitFactor" class="metric-box__value">1.00</div>
+            <div class="metric-box__hint">Cuánto ganas por cada $1 perdido (&gt;1.3 es sano)</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-box__label">Operaciones Ejecutadas</div>
+            <div id="infoTotalTrades" class="metric-box__value">0</div>
+            <div class="metric-box__hint">Historial auditado en MongoDB</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-box__label">Probabilidad Red Neuronal</div>
+            <div id="infoNeuralConf" class="metric-box__value">0%</div>
+            <div class="metric-box__hint">Consenso MLP + RandomForest</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-box__label">Patrón SMC / M-N Detectado</div>
+            <div id="infoPattern" class="metric-box__value" style="font-size:1rem;">—</div>
+            <div class="metric-box__hint">Lectura institucional del precio</div>
+          </div>
+        </div>
+      </div>
 
-    async function togglePauseAsset(id) {
-      await fetch(`/api/v1/assets/${id}/toggle-pause`, { method: 'POST' });
-      refreshDashboard();
-    }
+      <div class="card">
+        <div class="card__title">Historial Reciente de Operaciones</div>
+        <div style="overflow-x:auto;">
+          <table style="width:100%;border-collapse:collapse;font-size:0.85rem;text-align:left;">
+            <thead>
+              <tr style="border-bottom:1px solid rgba(148,163,184,0.2);color:#94a3b8;">
+                <th style="padding:0.45rem;">Activo</th>
+                <th style="padding:0.45rem;">Dirección</th>
+                <th style="padding:0.45rem;">Cuenta</th>
+                <th style="padding:0.45rem;">Confianza ML</th>
+                <th style="padding:0.45rem;">Resultado</th>
+              </tr>
+            </thead>
+            <tbody id="tradesTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
 
-    async function deleteAsset(id) {
-      await fetch(`/api/v1/assets/${id}`, { method: 'DELETE' });
-      showToast('Panel de activo eliminado');
-      refreshDashboard();
-    }
+    <section id="panel-remy" class="tab-panel hidden">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.65rem;">
+          <div>
+            <div class="card__title">🧠 Remy • Copiloto Conversacional Neuronal</div>
+            <div class="card__desc" style="margin-bottom:0;">Conectado a tus cuentas en tiempo real, a la red neuronal MLP+RF y a Gemini.</div>
+          </div>
+          <span id="remyEngineLabel" class="badge badge--live">Remy Neural Core</span>
+        </div>
+        <div id="remyChatBox" class="chat-box"></div>
+        <div class="chat-input-row">
+          <input id="remyInput" placeholder="Pregúntale a Remy: ¿Por qué el bot está en pausa? ¿Cómo ves el mercado hoy?" />
+          <button id="btnSendRemy" class="btn btn--primary">Enviar</button>
+        </div>
+      </div>
+    </section>
 
-    async function replayAsset(id) {
-      await fetch(`/api/v1/assets/${id}/replay`, { method: 'POST' });
-      showToast('Velas reales y evaluación IA actualizadas');
-      refreshDashboard();
-    }
+    <section id="panel-tutorial" class="tab-panel hidden">
+      <div class="card">
+        <div class="card__title">🎓 Guía Rápida: Cómo Funciona Apple Trader y Qué Parámetros Cambiar</div>
+        <div class="grid-2" style="margin-top:0.75rem;">
+          <div class="metric-box">
+            <strong>1. ¿Por qué el bot inicia en pausa?</strong>
+            <p class="metric-box__hint" style="font-size:0.82rem;line-height:1.45;">
+              Por protección de capital. Cuando registras una cuenta nueva, el bot la guarda lista pero apagada para no abrir operaciones sin tu confirmación. Al pulsar <strong>Operar Bot Ahora</strong> o <strong>Operar Cuenta</strong>, inicia el ciclo automático cada 15 segundos.
+            </p>
+          </div>
+          <div class="metric-box">
+            <strong>2. ¿Qué hacen la Red Neuronal y el ML?</strong>
+            <p class="metric-box__hint" style="font-size:0.82rem;line-height:1.45;">
+              Analizan cada vela (RSI, momentum, volatilidad, estructura SMC y patrones M/N) con una red neuronal <strong>MLPClassifier</strong> y un <strong>RandomForest</strong>. Si la probabilidad de éxito es menor a tu umbral mínimo, el bot descarta la operación.
+            </p>
+          </div>
+          <div class="metric-box">
+            <strong>3. Stop Loss (SL) y Take Profit (TP)</strong>
+            <p class="metric-box__hint" style="font-size:0.82rem;line-height:1.45;">
+              <strong>Stop Loss:</strong> límite automático de pérdida si el precio va en contra.<br/>
+              <strong>Take Profit:</strong> cierre automático con ganancia cuando el precio alcanza el objetivo.
+            </p>
+          </div>
+          <div class="metric-box">
+            <strong>4. Cuantía por Operación (USD)</strong>
+            <p class="metric-box__hint" style="font-size:0.82rem;line-height:1.45;">
+              Es el monto en dólares que arriesga cada entrada. Si estás empezando o probando en PAPER, mantenlo bajo ($2 a $5 USD) mientras observas la consistencia.
+            </p>
+          </div>
+        </div>
+      </div>
 
-    async function executeOrder(assetId, side) {
-      const res = await fetch('/api/v1/orders/execute', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ asset_id: assetId, side })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        showToast(data.detail || 'Error al ejecutar');
-        return;
-      }
-      showToast(`Orden ${side} replicada en ${data.allocations.length} cuenta(s)`);
-      refreshDashboard();
-    }
+      <div class="card">
+        <div class="card__title">⚙️ Ajustar Parámetros del Motor Neuronal</div>
+        <form id="paramsForm" class="form-grid">
+          <div class="field">
+            <label>Monto por Operación (USD)</label>
+            <input id="paramRiskUsd" type="number" step="0.5" value="2.0" />
+          </div>
+          <div class="field">
+            <label>Stop Loss (%)</label>
+            <input id="paramSlPct" type="number" step="0.1" value="1.25" />
+          </div>
+          <div class="field">
+            <label>Take Profit (%)</label>
+            <input id="paramTpPct" type="number" step="0.1" value="2.60" />
+          </div>
+          <div class="field">
+            <label>Confianza Neuronal Mínima (%)</label>
+            <input id="paramMinConf" type="number" min="40" max="95" value="58" />
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <button type="submit" class="btn btn--primary">Guardar Parámetros</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
 
-    async function closeTrade(tradeId, result, pnl) {
-      await fetch('/api/v1/trades/close', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ trade_id: tradeId, result, pnl_usd: pnl })
-      });
-      showToast(`Trade cerrado (${result}) y Red Neuronal reentrenada`);
-      refreshDashboard();
-    }
-
-    async function addAccount() {
-      const name = document.getElementById('accName').value.trim();
-      if (!name) { showToast('Escribe un nombre para la cuenta'); return; }
-      await fetch('/api/v1/accounts', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({
-          name,
-          broker: document.getElementById('accBroker').value,
-          mode: document.getElementById('accMode').value,
-          balance: parseFloat(document.getElementById('accBalance').value || '1000'),
-          risk_pct: parseFloat(document.getElementById('accRisk').value || '1.0'),
-          api_key: document.getElementById('accKey').value,
-          api_secret: document.getElementById('accSecret').value,
-          account_id: document.getElementById('accExtId').value,
-        })
-      });
-      document.getElementById('accName').value = '';
-      document.getElementById('accKey').value = '';
-      document.getElementById('accSecret').value = '';
-      showToast('Cuenta cifrada con AES-256 y guardada');
-      refreshDashboard();
-    }
-
-    async function toggleAccount(id) {
-      await fetch(`/api/v1/accounts/${id}/toggle`, { method: 'POST' });
-      refreshDashboard();
-    }
-
-    async function deleteAccount(id) {
-      await fetch(`/api/v1/accounts/${id}`, { method: 'DELETE' });
-      refreshDashboard();
-    }
-
-    async function sendChat() {
-      const inp = document.getElementById('chatInput');
-      const txt = inp.value.trim();
-      if (!txt) return;
-      inp.value = '';
-      const box = document.getElementById('chatBox');
-      box.innerHTML += `<div class="msg user">${txt}</div>`;
-      const res = await fetch('/api/v1/chat', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ message: txt })
-      });
-      const data = await res.json();
-      box.innerHTML += `<div class="msg bot">${data.reply}</div>`;
-      box.scrollTop = box.scrollHeight;
-      refreshDashboard();
-    }
-
-    refreshDashboard();
-    setInterval(refreshDashboard, 12000);
-  </script>
+  <script type="module" src="/static/js/app.js"></script>
 </body>
 </html>

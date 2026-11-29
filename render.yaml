@@ -1,24 +1,22 @@
 services:
   - type: web
-    name: apple-trader-neural-pro
-    env: python
+    name: apple-trader-remy
+    runtime: python
+    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
-    healthCheckPath: /health
     envVars:
-      - key: MONGO_URI
-        sync: false
+      - key: PYTHON_VERSION
+        value: 3.11.9
       - key: API_SECRET_KEY
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: TELEGRAM_BOT_TOKEN
-        sync: false
-      - key: TELEGRAM_CHAT_ID
-        sync: false
-      - key: DISCORD_WEBHOOK_URL
-        sync: false
-      - key: NOTION_API_KEY
-        sync: false
-      - key: NOTION_DATABASE_ID
-        sync: false
+        generateValue: true
+      - key: MASTER_RECOVERY_KEY
+        value: Remy
+      - key: AUTO_START_ON_ACCOUNT_SAVE
+        value: "false"
+      - key: DEFAULT_SL_PERCENT
+        value: "1.25"
+      - key: DEFAULT_TP_PERCENT
+        value: "2.60"
+      - key: GEMINI_MODEL
+        value: gemini-2.5-flash

@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: apple-trader-remy
+    name: apple-trader-iphone16e-edition
     runtime: python
     plan: free
     buildCommand: pip install -r requirements.txt

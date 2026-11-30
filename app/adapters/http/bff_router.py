@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from app.application.use_cases import (
     AskRemyCopilotUseCase,
     ControlBotUseCase,
+    ExecuteManualOrderUseCase,
     GetDashboardOverviewUseCase,
     ManageAccountsUseCase,
 )
@@ -27,6 +28,12 @@ class BotToggleDTO(BaseModel):
     is_running: bool
     symbol: Optional[str] = None
     account_id: Optional[str] = None
+
+
+class ManualOrderDTO(BaseModel):
+    symbol: str = "AAPL"
+    side: str = "BUY"
+    amount_usd: Optional[float] = None
 
 
 class RiskParamsDTO(BaseModel):
@@ -52,6 +59,7 @@ def build_bff_router(
     overview_uc: GetDashboardOverviewUseCase,
     accounts_uc: ManageAccountsUseCase,
     bot_uc: ControlBotUseCase,
+    manual_order_uc: ExecuteManualOrderUseCase,
     remy_uc: AskRemyCopilotUseCase,
     broker_gateway: BrokerGatewayPort,
     neural_engine: NeuralInferencePort,
@@ -137,7 +145,23 @@ def build_bff_router(
         except ValueError as err:
             raise HTTPException(status_code=400, detail=str(err))
 
-        res = {"is_running": state.is_running}
+        res = {"is_running": state.is_running, "last_signal_summary": state.last_signal_summary}
+        await idem_chat_store.save_cached_response(x_idempotency_key, res)
+        return res
+
+    @router.post("/orders/execute")
+    async def execute_manual_order(
+        dto: ManualOrderDTO,
+        x_idempotency_key: Optional[str] = Header(default=None),
+        _: bool = Depends(verify_api_key),
+    ):
+        cached = await idem_chat_store.get_cached_response(x_idempotency_key)
+        if cached:
+            return cached
+        try:
+            res = await manual_order_uc.execute(dto.symbol, dto.side, dto.amount_usd)
+        except ValueError as err:
+            raise HTTPException(status_code=400, detail=str(err))
         await idem_chat_store.save_cached_response(x_idempotency_key, res)
         return res
 

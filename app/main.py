@@ -11,6 +11,7 @@ from app.application.use_cases import (
     AskRemyCopilotUseCase,
     ControlBotUseCase,
     ExecuteAutonomousTradingCycleUseCase,
+    ExecuteManualOrderUseCase,
     GetDashboardOverviewUseCase,
     ManageAccountsUseCase,
 )
@@ -60,6 +61,13 @@ def create_application() -> FastAPI:
         state_repo=state_repo,
         broker_gateway=broker_gateway,
         neural_engine=neural_engine,
+        outbox=outbox,
+    )
+    manual_order_uc = ExecuteManualOrderUseCase(
+        account_repo=account_repo,
+        trade_repo=trade_repo,
+        state_repo=state_repo,
+        broker_gateway=broker_gateway,
         outbox=outbox,
     )
     overview_uc = GetDashboardOverviewUseCase(
@@ -112,6 +120,7 @@ def create_application() -> FastAPI:
             overview_uc=overview_uc,
             accounts_uc=accounts_uc,
             bot_uc=bot_uc,
+            manual_order_uc=manual_order_uc,
             remy_uc=remy_uc,
             broker_gateway=broker_gateway,
             neural_engine=neural_engine,
@@ -130,7 +139,7 @@ def create_application() -> FastAPI:
         return {
             "status": "ok",
             "version": settings.VERSION,
-            "target_device": "iPhone 16e (393x852pt OLED Super Retina XDR)",
+            "alpaca_real_orders": True,
             "mongo_connected": conn_manager.db is not None,
         }
 

@@ -1,6 +1,14 @@
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List, Optional
-from app.domain.models import BotState, Candle, NeuralSignal, RiskParameters, TradeExecution, TradingAccount
+from app.domain.models import (
+    BotState,
+    BrokerOrderReceipt,
+    Candle,
+    NeuralSignal,
+    RiskParameters,
+    TradeExecution,
+    TradingAccount,
+)
 
 
 class AccountRepositoryPort(ABC):
@@ -60,7 +68,11 @@ class BrokerGatewayPort(ABC):
         entry_price: float,
         stop_loss: float,
         take_profit: float,
-    ) -> str:
+    ) -> BrokerOrderReceipt:
+        ...
+
+    @abstractmethod
+    async def fetch_broker_recent_orders(self, account: TradingAccount, limit: int = 15) -> List[Dict[str, Any]]:
         ...
 
 

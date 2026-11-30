@@ -1,7 +1,3 @@
-"""
-Núcleo Funcional Puro (Functional Design: Principles, Patterns, and Practices).
-Funciones deterministas libres de efectos secundarios e I/O.
-"""
 from typing import Iterable, Tuple
 from app.domain.models import NeuralSignal, RiskParameters, TradeExecution, TradeSide, TradingAccount
 

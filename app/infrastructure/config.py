@@ -5,8 +5,8 @@ load_dotenv()
 
 
 class Settings:
-    APP_NAME: str = "Apple Trader • iPhone 16e & Clean Craftsmanship Edition"
-    VERSION: str = "10.0.0-iphone16e"
+    APP_NAME: str = "Apple Trader • iPhone 16e & Real Alpaca Execution Edition"
+    VERSION: str = "10.1.0-alpaca-real-exec"
     API_SECRET_KEY: str = os.getenv("API_SECRET_KEY", "apple-trader-2026")
     MASTER_RECOVERY_KEY: str = os.getenv("MASTER_RECOVERY_KEY", "Remy")
     MONGO_URI: str = os.getenv("MONGO_URI", "")

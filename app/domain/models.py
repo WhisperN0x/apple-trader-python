@@ -48,6 +48,15 @@ class NeuralSignal:
 
 
 @dataclass(frozen=True)
+class BrokerOrderReceipt:
+    order_id: str
+    status: str
+    submitted_to_broker: bool
+    broker_message: str
+    filled_avg_price: float = 0.0
+
+
+@dataclass(frozen=True)
 class TradingAccount:
     id: str
     name: str
@@ -90,6 +99,7 @@ class TradeExecution:
     pattern: str
     neural_confidence: float
     status: str = "FILLED"
+    broker_sync_note: str = ""
     timestamp: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 

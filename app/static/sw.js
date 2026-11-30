@@ -1,4 +1,4 @@
-const CACHE_NAME = 'apple-trader-iphone16e-v10';
+const CACHE_NAME = 'apple-trader-iphone16e-v10-1';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(['/', '/static/manifest.json'])));
   self.skipWaiting();

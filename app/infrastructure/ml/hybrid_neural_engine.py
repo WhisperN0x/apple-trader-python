@@ -57,7 +57,7 @@ class HybridNeuralEngine(NeuralInferencePort):
         side = TradeSide.HOLD
         smc_score = 0.55
 
-        if range_pos <= 0.32 or rsi <= 36:
+        if range_pos <= 0.35 or rsi <= 38:
             pattern = "PATRON_N_OB_ALCISTA"
             side = TradeSide.BUY
             smc_score = 0.78
@@ -65,14 +65,14 @@ class HybridNeuralEngine(NeuralInferencePort):
             pattern = "PATRON_M_LIQUIDEZ_BAJISTA"
             side = TradeSide.SELL
             smc_score = 0.77
-        elif ema_fast > ema_slow and momentum > 0.04:
+        elif ema_fast > ema_slow and momentum > 0.03:
             pattern = "BOS_ALCISTA"
             side = TradeSide.BUY
-            smc_score = 0.69
-        elif ema_fast < ema_slow and momentum < -0.04:
+            smc_score = 0.70
+        elif ema_fast < ema_slow and momentum < -0.03:
             pattern = "CHOCH_BAJISTA"
             side = TradeSide.SELL
-            smc_score = 0.69
+            smc_score = 0.70
 
         pattern_flag = 1.0 if "PATRON" in pattern else 0.0
         vec = np.array([[rsi, momentum, volatility, smc_score, pattern_flag]], dtype=float)

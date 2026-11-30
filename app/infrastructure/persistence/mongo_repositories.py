@@ -115,6 +115,7 @@ class MongoTradeRepository(TradeRepositoryPort):
             pattern=doc.get("pattern", ""),
             neural_confidence=float(doc.get("neural_confidence", 0.0)),
             status=doc.get("status", "FILLED"),
+            broker_sync_note=doc.get("broker_sync_note", ""),
             timestamp=doc.get("timestamp", ""),
         )
 

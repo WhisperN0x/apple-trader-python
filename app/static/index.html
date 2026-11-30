@@ -10,12 +10,6 @@
   <link rel="manifest" href="/static/manifest.json" />
   <title>Apple Trader • iPhone 16e</title>
   <style>
-    /* ========================================================================
-       OPTIMIZACIÓN NATIVA PARA IPHONE 16e (393 x 852 pt OLED Super Retina XDR)
-       - Negro puro OLED (#000000) para ahorro de batería y contraste infinito
-       - Respeto estricto de Notch superior y Home Indicator (safe-area-inset)
-       - Zonas táctiles >= 44pt (Apple Human Interface Guidelines)
-       ======================================================================== */
     :root {
       --oled-black: #000000;
       --ios-surface: #111622;
@@ -30,106 +24,38 @@
       --safe-top: max(env(safe-area-inset-top, 47px), 16px);
       --safe-bottom: max(env(safe-area-inset-bottom, 34px), 14px);
     }
-
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-      -webkit-touch-callout: none;
-    }
-
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
-      margin: 0;
-      padding: 0;
-      background: var(--oled-black);
-      color: var(--ios-label);
+      margin: 0; padding: 0;
+      background: var(--oled-black); color: var(--ios-label);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
-      overscroll-behavior-y: contain;
-      -webkit-font-smoothing: antialiased;
     }
-
-    body {
-      padding-top: var(--safe-top);
-      padding-bottom: calc(86px + var(--safe-bottom));
-    }
-
-    /* Header Estilo iOS Large Title Compacto */
+    body { padding-top: var(--safe-top); padding-bottom: calc(86px + var(--safe-bottom)); }
     .ios-nav-bar {
-      position: sticky;
-      top: 0;
-      z-index: 30;
+      position: sticky; top: 0; z-index: 30;
       background: rgba(0, 0, 0, 0.84);
       backdrop-filter: saturate(180%) blur(20px);
-      -webkit-backdrop-filter: saturate(180%) blur(20px);
       border-bottom: 0.5px solid var(--ios-separator);
       padding: 10px 16px 12px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+      display: flex; justify-content: space-between; align-items: center;
     }
-
-    .ios-title {
-      font-size: 18px;
-      font-weight: 700;
-      letter-spacing: -0.3px;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .pill {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 4px 10px;
-      border-radius: 999px;
-      letter-spacing: 0.2px;
-    }
+    .ios-title { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
+    .pill { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
     .pill-green { background: rgba(48, 209, 88, 0.18); color: var(--ios-green); }
     .pill-amber { background: rgba(255, 214, 10, 0.18); color: var(--ios-amber); }
     .pill-blue  { background: rgba(10, 132, 255, 0.20); color: var(--ios-blue); }
-
-    /* Contenedor optimizado al ancho 393pt del iPhone 16e */
-    .viewport-16e {
-      width: 100%;
-      max-width: 430px;
-      margin: 0 auto;
-      padding: 12px 16px;
-    }
-
+    .viewport-16e { width: 100%; max-width: 430px; margin: 0 auto; padding: 12px 16px; }
     .ios-card {
-      background: var(--ios-surface);
-      border: 0.5px solid var(--ios-separator);
-      border-radius: 20px;
-      padding: 16px;
-      margin-bottom: 12px;
+      background: var(--ios-surface); border: 0.5px solid var(--ios-separator);
+      border-radius: 20px; padding: 16px; margin-bottom: 12px;
     }
-
-    .kpi-grid-2x2 {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin-bottom: 12px;
-    }
-
-    .kpi-tile {
-      background: var(--ios-surface);
-      border: 0.5px solid var(--ios-separator);
-      border-radius: 18px;
-      padding: 14px;
-    }
-    .kpi-caption { font-size: 12px; color: var(--ios-secondary); font-weight: 500; }
-    .kpi-number { font-size: 22px; font-weight: 700; margin-top: 4px; letter-spacing: -0.5px; }
-
-    /* Botones con mínimo 44pt de altura (Apple HIG) */
+    .kpi-grid-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+    .kpi-tile { background: var(--ios-surface); border: 0.5px solid var(--ios-separator); border-radius: 18px; padding: 14px; }
+    .kpi-caption { font-size: 12px; color: var(--ios-secondary); }
+    .kpi-number { font-size: 22px; font-weight: 700; margin-top: 4px; }
     button {
-      min-height: 44px;
-      border: none;
-      border-radius: 14px;
-      padding: 0 16px;
-      font-family: inherit;
-      font-size: 15px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: opacity 0.12s ease, transform 0.08s ease;
+      min-height: 44px; border: none; border-radius: 14px; padding: 0 16px;
+      font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
     }
     button:active { transform: scale(0.97); opacity: 0.85; }
     .btn-green { background: var(--ios-green); color: #000000; }
@@ -137,89 +63,34 @@
     .btn-blue  { background: var(--ios-blue); color: #FFFFFF; }
     .btn-gray  { background: var(--ios-elevated); color: var(--ios-label); }
     .btn-full  { width: 100%; }
-
-    /* Inputs font-size 16px evita zoom automático en Safari iOS */
     input, select {
-      width: 100%;
-      min-height: 44px;
-      background: var(--ios-elevated);
-      color: var(--ios-label);
-      border: 0.5px solid var(--ios-separator);
-      border-radius: 12px;
-      padding: 10px 12px;
-      font-size: 16px;
-      font-family: inherit;
-      margin-top: 6px;
-      margin-bottom: 12px;
-      outline: none;
+      width: 100%; min-height: 44px; background: var(--ios-elevated); color: var(--ios-label);
+      border: 0.5px solid var(--ios-separator); border-radius: 12px; padding: 10px 12px;
+      font-size: 16px; font-family: inherit; margin-top: 6px; margin-bottom: 12px; outline: none;
     }
     label { font-size: 13px; color: var(--ios-secondary); font-weight: 600; }
-
-    /* Tab Bar Inferior Estilo iOS */
     .ios-tab-bar {
-      position: fixed;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      z-index: 40;
-      background: rgba(17, 22, 34, 0.88);
-      backdrop-filter: saturate(180%) blur(22px);
-      -webkit-backdrop-filter: saturate(180%) blur(22px);
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
+      background: rgba(17, 22, 34, 0.88); backdrop-filter: saturate(180%) blur(22px);
       border-top: 0.5px solid var(--ios-separator);
-      display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      padding: 6px 4px var(--safe-bottom);
+      display: grid; grid-template-columns: repeat(6, 1fr); padding: 6px 4px var(--safe-bottom);
     }
-
     .tab-item {
-      min-height: 48px;
-      background: transparent;
-      color: var(--ios-secondary);
-      padding: 4px 2px;
-      border-radius: 10px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 2px;
-      font-size: 10px;
-      font-weight: 600;
+      min-height: 48px; background: transparent; color: var(--ios-secondary); padding: 4px 2px;
+      border-radius: 10px; display: flex; flex-direction: column; align-items: center;
+      justify-content: center; gap: 2px; font-size: 10px; font-weight: 600;
     }
     .tab-item.active { color: var(--ios-blue); }
     .tab-icon { font-size: 19px; line-height: 1; }
-
     .screen { display: none; }
     .screen.active { display: block; }
-
-    /* Chat Remy estilo iMessage */
-    .imessage-feed {
-      height: 52vh;
-      overflow-y: auto;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      padding: 4px 2px 10px;
-    }
-    .imsg {
-      max-width: 82%;
-      padding: 10px 14px;
-      border-radius: 18px;
-      font-size: 15px;
-      line-height: 1.38;
-    }
+    .imessage-feed { height: 52vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 2px 10px; }
+    .imsg { max-width: 82%; padding: 10px 14px; border-radius: 18px; font-size: 15px; line-height: 1.38; }
     .imsg-user { align-self: flex-end; background: var(--ios-blue); color: #FFF; border-bottom-right-radius: 4px; }
     .imsg-remy { align-self: flex-start; background: var(--ios-elevated); color: #FFF; border-bottom-left-radius: 4px; }
-
-    /* Pantalla Face ID / PIN / Recuperación */
     .lock-sheet {
-      position: fixed;
-      inset: 0;
-      z-index: 90;
-      background: var(--oled-black);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
+      position: fixed; inset: 0; z-index: 90; background: var(--oled-black);
+      display: flex; align-items: center; justify-content: center; padding: 20px;
     }
     .hidden { display: none !important; }
     canvas { width: 100%; height: 270px; display: block; background: #070A12; border-radius: 14px; }
@@ -227,24 +98,22 @@
 </head>
 <body>
 
-  <!-- Pantalla de Seguridad iPhone 16e (Face ID / PIN / Clave Maestra Remy) -->
   <div id="lockSheet" class="lock-sheet">
     <div class="ios-card" style="width:100%; max-width:361px;">
-      <div style="font-size:24px; font-weight:800; letter-spacing:-0.4px; margin-bottom:6px;">🍏 Apple Trader</div>
-      <div style="font-size:14px; color:var(--ios-secondary); margin-bottom:16px; line-height:1.4;">
-        Optimizado para <b>iPhone 16e</b>. Desbloquea con Face ID, tu <b>API_SECRET_KEY</b> o la clave de recuperación <b>Remy</b>.
+      <div style="font-size:24px; font-weight:800; margin-bottom:6px;">🍏 Apple Trader</div>
+      <div style="font-size:14px; color:var(--ios-secondary); margin-bottom:16px;">
+        Desbloquea con Face ID, tu <b>API_SECRET_KEY</b> o la clave maestra <b>Remy</b>.
       </div>
       <label>Clave de Acceso o Recuperación</label>
-      <input id="authKeyInput" type="password" placeholder="Ej. Remy o tu API_SECRET_KEY" autocomplete="current-password" />
+      <input id="authKeyInput" type="password" placeholder="Ej. Remy o API_SECRET_KEY" />
       <div id="authError" style="color:var(--ios-red); font-size:13px; margin-bottom:10px;"></div>
       <button id="btnUnlock" class="btn-green btn-full" style="margin-bottom:10px;">Desbloquear Sistema</button>
-      <button id="btnFaceId" class="btn-gray btn-full hidden">􀎽 Desbloquear con Face ID</button>
+      <button id="btnFaceId" class="btn-gray btn-full hidden">Desbloquear con Face ID</button>
     </div>
   </div>
 
-  <!-- Barra Superior Translúcida iOS -->
   <header class="ios-nav-bar">
-    <div class="ios-title">🍏 Apple Trader <span style="color:var(--ios-blue); font-weight:600; font-size:14px;">16e</span></div>
+    <div class="ios-title">🍏 Apple Trader <span style="color:var(--ios-blue); font-size:14px;">16e • Alpaca Live</span></div>
     <div style="display:flex; gap:6px; align-items:center;">
       <span id="offlinePill" class="pill pill-blue hidden">Caché Offline</span>
       <span id="botPill" class="pill pill-amber">EN PAUSA</span>
@@ -260,14 +129,13 @@
     <!-- TAB 2: CUENTAS -->
     <section id="tab-accounts" class="screen">
       <div class="ios-card">
-        <div style="font-size:17px; font-weight:700; margin-bottom:12px;">Vincular Cuenta (PAPER / LIVE)</div>
+        <div style="font-size:17px; font-weight:700; margin-bottom:12px;">Vincular Cuenta (ALPACA / SIMULATOR)</div>
         <label>Nombre de Cuenta</label>
-        <input id="accName" placeholder="Ej. Alpaca iPhone 16e" />
+        <input id="accName" placeholder="Ej. Alpaca Paper Fabian" />
         <label>Bróker</label>
         <select id="accBroker">
-          <option value="ALPACA">Alpaca (Acciones & Cripto)</option>
-          <option value="OANDA">OANDA (Forex & Oro)</option>
-          <option value="SIMULATOR">Simulador Instantáneo</option>
+          <option value="ALPACA">Alpaca (Ejecución Real REST /v2/orders)</option>
+          <option value="SIMULATOR">Simulador Local</option>
         </select>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
           <div>
@@ -280,47 +148,47 @@
           <div>
             <label>Activo Inicial</label>
             <select id="accSymbol">
-              <option value="AAPL">AAPL</option>
-              <option value="NVDA">NVDA</option>
-              <option value="BTC/USD">BTC/USD</option>
-              <option value="ETH/USD">ETH/USD</option>
-              <option value="EUR_USD">EUR_USD</option>
-              <option value="XAU_USD">XAU_USD</option>
+              <option value="BTC/USD">BTC/USD (Cripto 24/7)</option>
+              <option value="ETH/USD">ETH/USD (Cripto 24/7)</option>
+              <option value="AAPL">AAPL (Acción)</option>
+              <option value="NVDA">NVDA (Acción)</option>
             </select>
           </div>
         </div>
         <label>Saldo Inicial (USD)</label>
         <input id="accBalance" type="number" inputmode="decimal" value="1000" />
-        <label>API Key (Opcional en Simulador)</label>
-        <input id="accKey" placeholder="PK..." />
-        <label>API Secret / Account ID</label>
+        <label>API Key ID (Alpaca PK...)</label>
+        <input id="accKey" placeholder="PK4GOKI..." />
+        <label>API Secret Key</label>
         <input id="accSecret" type="password" placeholder="••••••••" />
         <button id="btnCreateAccount" class="btn-green btn-full">+ Guardar y Abrir Gráfico</button>
       </div>
       <div id="accountsListRoot"></div>
     </section>
 
-    <!-- TAB 3: GRÁFICOS -->
+    <!-- TAB 3: GRÁFICOS + EJECUCIÓN DIRECTA -->
     <section id="tab-chart" class="screen">
       <div class="ios-card">
         <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
           <select id="chartSymbolSelect" style="margin:0; flex:1;">
+            <option value="BTC/USD">BTC/USD (24/7 Alpaca)</option>
+            <option value="ETH/USD">ETH/USD (24/7 Alpaca)</option>
             <option value="AAPL">AAPL (Apple)</option>
             <option value="NVDA">NVDA (Nvidia)</option>
             <option value="TSLA">TSLA (Tesla)</option>
-            <option value="BTC/USD">BTC/USD (Bitcoin)</option>
-            <option value="ETH/USD">ETH/USD (Ethereum)</option>
-            <option value="EUR_USD">EUR_USD</option>
-            <option value="XAU_USD">XAU_USD (Oro)</option>
           </select>
           <button id="btnRefreshChart" class="btn-gray" style="min-width:48px;">↻</button>
         </div>
         <div id="chartMeta" style="font-size:12px; color:var(--ios-secondary); margin-bottom:10px;">Cargando velas...</div>
         <canvas id="candleCanvas" width="722" height="500"></canvas>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;">
+          <button class="btn-green" onclick="sendManualOrder('BUY')">⚡ Comprar Directo</button>
+          <button class="btn-red" onclick="sendManualOrder('SELL')">⚡ Vender / Cerrar</button>
+        </div>
       </div>
     </section>
 
-    <!-- TAB 4: INFO TRADING -->
+    <!-- TAB 4: INFO TRADING & ÓRDENES REALES EN ALPACA -->
     <section id="tab-info" class="screen">
       <div id="infoRoot"></div>
     </section>
@@ -337,17 +205,11 @@
       </div>
     </section>
 
-    <!-- TAB 6: AJUSTES & FACE ID -->
+    <!-- TAB 6: AJUSTES -->
     <section id="tab-settings" class="screen">
       <div class="ios-card">
-        <div style="font-size:16px; font-weight:700; margin-bottom:6px;">📲 Instalar en iPhone 16e</div>
-        <div style="font-size:13px; color:var(--ios-secondary); line-height:1.45;">
-          En Safari toca el botón <b>Compartir (□↑)</b> → <b>Añadir a pantalla de inicio</b>. La app se ejecutará a pantalla completa con soporte OLED negro puro y modo Offline-First.
-        </div>
-      </div>
-      <div class="ios-card">
         <div style="font-size:16px; font-weight:700; margin-bottom:10px;">⚙️ Gestión de Riesgo y Red Neuronal</div>
-        <label>Cuantía por Operación (USD)</label>
+        <label>Cuantía por Operación (USD — mín. $1 en Alpaca)</label>
         <input id="paramRisk" type="number" inputmode="decimal" step="0.5" value="2.0" />
         <label>Stop Loss (%)</label>
         <input id="paramSl" type="number" inputmode="decimal" step="0.05" value="1.25" />
@@ -362,7 +224,6 @@
     </section>
   </main>
 
-  <!-- Barra de Pestañas Nativa iOS -->
   <nav class="ios-tab-bar">
     <button class="tab-item active" data-tab="home"><span class="tab-icon">📊</span>Principal</button>
     <button class="tab-item" data-tab="accounts"><span class="tab-icon">💳</span>Cuentas</button>
@@ -373,23 +234,10 @@
   </nav>
 
 <script>
-// ============================================================================
-// ARQUITECTURA MÓVIL IPHONE 16e:
-// - Clean Architecture (Data Layer Offline-First + MVI Store + Dumb Views)
-// - Haptic Feedback nativo (navigator.vibrate / WebKit fallback)
-// - WebAuthn Face ID / Touch ID + Clave Maestra Remy
-// ============================================================================
-
-function hapticTap(ms = 12) {
-  if (navigator.vibrate) {
-    try { navigator.vibrate(ms); } catch {}
-  }
-}
-
+function hapticTap(ms = 12) { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch {} } }
 function uuidV4() {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = Math.random() * 16 | 0;
-    return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+    const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
   });
 }
 
@@ -397,38 +245,14 @@ class LocalStorageDataSource {
   getKey() { return localStorage.getItem('at_16e_key') || ''; }
   setKey(k) { localStorage.setItem('at_16e_key', k.trim()); }
   clearKey() { localStorage.removeItem('at_16e_key'); }
-
   hasFaceIdEnabled() { return localStorage.getItem('at_16e_faceid') === '1' && !!this.getKey(); }
   enableFaceId() { localStorage.setItem('at_16e_faceid', '1'); }
-
   saveHomeCache(data) { localStorage.setItem('at_16e_home_cache', JSON.stringify(data)); }
-  readHomeCache() {
-    try { return JSON.parse(localStorage.getItem('at_16e_home_cache')); } catch { return null; }
-  }
-
-  saveChartCache(sym, data) { localStorage.setItem('at_16e_chart_' + sym, JSON.stringify(data)); }
-  readChartCache(sym) {
-    try { return JSON.parse(localStorage.getItem('at_16e_chart_' + sym)); } catch { return null; }
-  }
-
-  enqueueOfflineMutation(op) {
-    const q = JSON.parse(localStorage.getItem('at_16e_offline_q') || '[]');
-    q.push(op);
-    localStorage.setItem('at_16e_offline_q', JSON.stringify(q));
-  }
-
-  popOfflineMutations() {
-    const q = JSON.parse(localStorage.getItem('at_16e_offline_q') || '[]');
-    localStorage.removeItem('at_16e_offline_q');
-    return q;
-  }
+  readHomeCache() { try { return JSON.parse(localStorage.getItem('at_16e_home_cache')); } catch { return null; } }
 }
 
 class OfflineFirstTradingRepository {
-  constructor(localDS) {
-    this.local = localDS;
-  }
-
+  constructor(localDS) { this.local = localDS; }
   async _request(method, path, body = null, idempotencyKey = null) {
     const headers = { 'Content-Type': 'application/json', 'X-API-Key': this.local.getKey() };
     if (idempotencyKey) headers['X-Idempotency-Key'] = idempotencyKey;
@@ -437,26 +261,9 @@ class OfflineFirstTradingRepository {
     if (!res.ok) throw new Error(data.detail || `Error HTTP ${res.status}`);
     return data;
   }
-
-  async syncPendingQueue() {
-    const pending = this.local.popOfflineMutations();
-    for (const item of pending) {
-      try {
-        await this._request('POST', item.path, item.payload, item.idempotencyKey);
-      } catch {
-        this.local.enqueueOfflineMutation(item);
-      }
-    }
-  }
-
-  async verifyAuth(apiKey) {
-    this.local.setKey(apiKey);
-    return this._request('POST', '/api/bff/v1/auth/verify', {}, uuidV4());
-  }
-
+  async verifyAuth(apiKey) { this.local.setKey(apiKey); return this._request('POST', '/api/bff/v1/auth/verify', {}, uuidV4()); }
   async loadHome() {
     try {
-      await this.syncPendingQueue();
       const data = await this._request('GET', '/api/bff/v1/home');
       this.local.saveHomeCache(data);
       return { data, fromCache: false };
@@ -466,90 +273,40 @@ class OfflineFirstTradingRepository {
       throw err;
     }
   }
-
-  async toggleBot(isRunning, symbol) {
-    const idem = uuidV4();
-    const payload = { is_running: isRunning, symbol };
-    try {
-      return await this._request('POST', '/api/bff/v1/bot/toggle', payload, idem);
-    } catch (err) {
-      this.local.enqueueOfflineMutation({ path: '/api/bff/v1/bot/toggle', payload, idempotencyKey: idem });
-      throw err;
-    }
-  }
-
-  async createAccount(payload) {
-    return this._request('POST', '/api/bff/v1/accounts', payload, uuidV4());
-  }
-
-  async toggleAccount(id) {
-    return this._request('POST', `/api/bff/v1/accounts/${id}/toggle`, {}, uuidV4());
-  }
-
-  async deleteAccount(id) {
-    return this._request('DELETE', `/api/bff/v1/accounts/${id}`);
-  }
-
-  async saveParams(payload) {
-    return this._request('POST', '/api/bff/v1/bot/params', payload, uuidV4());
-  }
-
-  async loadChart(symbol) {
-    try {
-      const data = await this._request('GET', `/api/bff/v1/chart/${encodeURIComponent(symbol)}`);
-      this.local.saveChartCache(symbol, data);
-      return { data, fromCache: false };
-    } catch (err) {
-      const cached = this.local.readChartCache(symbol);
-      if (cached) return { data: cached, fromCache: true };
-      throw err;
-    }
-  }
-
-  async askRemy(message) {
-    return this._request('POST', '/api/bff/v1/chat/remy', { message }, uuidV4());
-  }
+  async toggleBot(isRunning, symbol) { return this._request('POST', '/api/bff/v1/bot/toggle', { is_running: isRunning, symbol }, uuidV4()); }
+  async executeManualOrder(symbol, side) { return this._request('POST', '/api/bff/v1/orders/execute', { symbol, side }, uuidV4()); }
+  async createAccount(payload) { return this._request('POST', '/api/bff/v1/accounts', payload, uuidV4()); }
+  async toggleAccount(id) { return this._request('POST', `/api/bff/v1/accounts/${id}/toggle`, {}, uuidV4()); }
+  async deleteAccount(id) { return this._request('DELETE', `/api/bff/v1/accounts/${id}`); }
+  async saveParams(payload) { return this._request('POST', '/api/bff/v1/bot/params', payload, uuidV4()); }
+  async loadChart(symbol) { return this._request('GET', `/api/bff/v1/chart/${encodeURIComponent(symbol)}`); }
+  async askRemy(message) { return this._request('POST', '/api/bff/v1/chat/remy', { message }, uuidV4()); }
 }
 
 class IPhone16eViewModel {
   constructor(repo) {
     this.repo = repo;
     this.state = {
-      uiStatus: 'LOADING', // LOADING | SUCCESS | EMPTY | ERROR
+      uiStatus: 'LOADING',
       errorMessage: '',
       fromCache: false,
       home: null,
-      selectedSymbol: 'AAPL',
+      selectedSymbol: 'BTC/USD',
       chatMessages: [
-        { role: 'assistant', content: '¡Hola! Soy Remy en tu iPhone 16e. Pregúntame sobre el estado del bot, tus cuentas o el consenso neuronal.' }
+        { role: 'assistant', content: '¡Hola! Ya estoy conectado directamente a la API de órdenes reales de Alpaca (/v2/orders).' }
       ],
     };
     this.listeners = [];
     this.pollingTimer = null;
   }
-
-  subscribe(fn) {
-    this.listeners.push(fn);
-    fn(this.state);
-  }
-
-  setState(patch) {
-    this.state = Object.freeze({ ...this.state, ...patch });
-    this.listeners.forEach((fn) => fn(this.state));
-  }
-
+  subscribe(fn) { this.listeners.push(fn); fn(this.state); }
+  setState(patch) { this.state = Object.freeze({ ...this.state, ...patch }); this.listeners.forEach((fn) => fn(this.state)); }
   startLifecycle() {
     this.stopLifecycle();
     this.dispatch({ type: 'LOAD_HOME' });
     this.pollingTimer = setInterval(() => this.dispatch({ type: 'LOAD_HOME', silent: true }), 15000);
   }
-
-  stopLifecycle() {
-    if (this.pollingTimer) {
-      clearInterval(this.pollingTimer);
-      this.pollingTimer = null;
-    }
-  }
+  stopLifecycle() { if (this.pollingTimer) { clearInterval(this.pollingTimer); this.pollingTimer = null; } }
 
   async dispatch(intent) {
     try {
@@ -568,6 +325,14 @@ class IPhone16eViewModel {
         case 'TOGGLE_BOT': {
           hapticTap(18);
           await this.repo.toggleBot(intent.isRunning, intent.symbol);
+          await this.dispatch({ type: 'LOAD_HOME' });
+          break;
+        }
+        case 'MANUAL_ORDER': {
+          hapticTap(20);
+          const res = await this.repo.executeManualOrder(intent.symbol, intent.side);
+          const summary = (res.results || []).map(r => `${r.account}: ${r.message}`).join('\n');
+          alert(summary || 'Orden enviada');
           await this.dispatch({ type: 'LOAD_HOME' });
           break;
         }
@@ -600,22 +365,16 @@ class IPhone16eViewModel {
         case 'LOAD_CHART': {
           const sym = intent.symbol || this.state.selectedSymbol;
           this.setState({ selectedSymbol: sym });
-          const res = await this.repo.loadChart(sym);
-          renderCandlestick16e(res.data);
+          const data = await this.repo.loadChart(sym);
+          renderCandlestick16e(data);
           break;
         }
         case 'ASK_REMY': {
           hapticTap(10);
-          const msgs = [
-            ...this.state.chatMessages,
-            { role: 'user', content: intent.message },
-            { role: 'assistant', content: 'Remy está analizando tus cuentas...' }
-          ];
+          const msgs = [...this.state.chatMessages, { role: 'user', content: intent.message }, { role: 'assistant', content: 'Consultando Alpaca y red neuronal...' }];
           this.setState({ chatMessages: msgs });
           const res = await this.repo.askRemy(intent.message);
-          this.setState({
-            chatMessages: [...msgs.slice(0, -1), { role: 'assistant', content: res.reply }]
-          });
+          this.setState({ chatMessages: [...msgs.slice(0, -1), { role: 'assistant', content: res.reply }] });
           break;
         }
       }
@@ -635,13 +394,11 @@ const repository = new OfflineFirstTradingRepository(localDS);
 const viewModel = new IPhone16eViewModel(repository);
 
 function renderCandlestick16e(snap) {
-  const meta = document.getElementById('chartMeta');
-  meta.textContent = `${snap.symbol} • $${snap.last_price} • ${snap.pattern} (${(snap.confidence * 100).toFixed(1)}%) • RSI ${snap.rsi}`;
+  document.getElementById('chartMeta').textContent = `${snap.symbol} • $${snap.last_price} • ${snap.pattern} (${(snap.confidence * 100).toFixed(1)}%)`;
   const canvas = document.getElementById('candleCanvas');
   const ctx = canvas.getContext('2d');
   const W = canvas.width, H = canvas.height;
   ctx.clearRect(0, 0, W, H);
-
   const candles = snap.candles || [];
   if (!candles.length) return;
 
@@ -674,39 +431,22 @@ function renderCandlestick16e(snap) {
     const y1 = yOf(c.o), y2 = yOf(c.c);
     ctx.fillRect(x - bodyW / 2, Math.min(y1, y2), bodyW, Math.max(3, Math.abs(y2 - y1)));
   });
-
-  const drawBadgeLevel = (price, label, color) => {
-    const y = yOf(price);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(10, y); ctx.lineTo(W - padR, y); ctx.stroke();
-    ctx.fillStyle = color;
-    ctx.fillRect(W - padR + 4, y - 13, padR - 8, 26);
-    ctx.fillStyle = '#000000';
-    ctx.font = '700 15px -apple-system, sans-serif';
-    ctx.fillText(`${label} ${price.toFixed(price < 10 ? 4 : 2)}`, W - padR + 8, y + 5);
-  };
-  drawBadgeLevel(snap.take_profit, 'TP', '#30D158');
-  drawBadgeLevel(snap.entry, 'ENT', '#0A84FF');
-  drawBadgeLevel(snap.stop_loss, 'SL', '#FF453A');
 }
 
 viewModel.subscribe((st) => {
   document.getElementById('offlinePill').classList.toggle('hidden', !st.fromCache);
-
   const homeRoot = document.getElementById('homeStateRoot');
   if (st.uiStatus === 'LOADING') {
-    homeRoot.innerHTML = `<div class="ios-card" style="text-align:center; padding:34px; color:var(--ios-secondary);">Sincronizando núcleo neuronal...</div>`;
+    homeRoot.innerHTML = `<div class="ios-card" style="text-align:center; padding:34px; color:var(--ios-secondary);">Sincronizando Alpaca y red neuronal...</div>`;
     return;
   }
   if (st.uiStatus === 'ERROR') {
     homeRoot.innerHTML = `<div class="ios-card" style="text-align:center;">
       <div style="color:var(--ios-red); font-weight:700; margin-bottom:12px;">${st.errorMessage}</div>
-      <button class="btn-green btn-full" onclick="viewModel.dispatch({type:'LOAD_HOME'})">Reintentar Conexión</button>
+      <button class="btn-green btn-full" onclick="viewModel.dispatch({type:'LOAD_HOME'})">Reintentar</button>
     </div>`;
     return;
   }
-
   const d = st.home;
   if (!d) return;
 
@@ -719,7 +459,7 @@ viewModel.subscribe((st) => {
       <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
         <div style="flex:1;">
           <div style="font-size:15px; font-weight:700; color:${d.is_running ? 'var(--ios-green)' : 'var(--ios-amber)'};">
-            ${d.is_running ? '● BOT OPERANDO EN VIVO' : '⏸ BOT EN PAUSA'}
+            ${d.is_running ? '● BOT OPERANDO EN ALPACA' : '⏸ BOT EN PAUSA'}
           </div>
           <div style="font-size:13px; color:var(--ios-secondary); margin-top:4px; line-height:1.35;">
             ${d.is_running ? d.last_signal_summary : d.pause_reason}
@@ -750,10 +490,9 @@ viewModel.subscribe((st) => {
   `;
 
   const accRoot = document.getElementById('accountsListRoot');
-  if (!d.accounts.length) {
-    accRoot.innerHTML = `<div class="ios-card" style="text-align:center; color:var(--ios-secondary);">Aún no hay cuentas vinculadas. Registra tu primera cuenta arriba.</div>`;
-  } else {
-    accRoot.innerHTML = d.accounts.map(a => `
+  accRoot.innerHTML = !d.accounts.length
+    ? `<div class="ios-card" style="text-align:center; color:var(--ios-secondary);">No hay cuentas vinculadas aún.</div>`
+    : d.accounts.map(a => `
       <div class="ios-card">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <div>
@@ -771,26 +510,34 @@ viewModel.subscribe((st) => {
         </div>
       </div>
     `).join('');
-  }
 
   const infoRoot = document.getElementById('infoRoot');
-  infoRoot.innerHTML = `
-    <div class="ios-card">
-      <div style="font-size:16px; font-weight:700; margin-bottom:8px;">📊 Métricas del Portafolio</div>
-      <div style="font-size:14px; color:var(--ios-secondary); line-height:1.6;">
-        • <b>Factor de Beneficio:</b> <span style="color:#FFF">${d.profit_factor}</span><br/>
-        • <b>Operaciones Totales:</b> <span style="color:#FFF">${d.total_trades}</span><br/>
-        • <b>Confianza Red Neuronal:</b> <span style="color:var(--ios-green)">${(d.neural_confidence * 100).toFixed(1)}%</span>
-      </div>
-    </div>
-    ${d.recent_trades.map(t => `
-      <div class="ios-card" style="display:flex; justify-content:space-between; align-items:center;">
-        <div>
-          <div style="font-size:15px; font-weight:700;">${t.symbol} • ${t.side}</div>
-          <div style="font-size:12.5px; color:var(--ios-secondary);">${t.account_name} • Conf. ${(t.confidence * 100).toFixed(0)}%</div>
+  const liveOrdersHtml = (d.broker_live_orders || []).length
+    ? d.broker_live_orders.map(o => `
+        <div class="ios-card" style="border-left:3px solid var(--ios-blue);">
+          <div style="display:flex; justify-content:space-between;">
+            <b>${o.symbol} • ${o.side}</b>
+            <span class="pill pill-green">${o.status}</span>
+          </div>
+          <div style="font-size:12px; color:var(--ios-secondary); margin-top:4px;">
+            ID Real Alpaca: ${o.id.slice(0, 12)}... • Precio: ${o.filled_avg_price}
+          </div>
         </div>
-        <div style="font-size:16px; font-weight:700; color:${t.pnl_usd >= 0 ? 'var(--ios-green)' : 'var(--ios-red)'};">
-          ${t.pnl_usd >= 0 ? '+' : ''}$${t.pnl_usd.toFixed(2)}
+      `).join('')
+    : `<div class="ios-card" style="font-size:13px; color:var(--ios-secondary);">Sin órdenes recientes reportadas por la API de Alpaca.</div>`;
+
+  infoRoot.innerHTML = `
+    <div style="font-size:15px; font-weight:700; margin:4px 0 8px;">🏦 Órdenes Reales Verificadas en Alpaca</div>
+    ${liveOrdersHtml}
+    <div style="font-size:15px; font-weight:700; margin:12px 0 8px;">🤖 Bitácora de Ejecución del Bot</div>
+    ${d.recent_trades.map(t => `
+      <div class="ios-card">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <b>${t.symbol} • ${t.side} (${t.broker})</b>
+          <span class="pill pill-blue">${t.status}</span>
+        </div>
+        <div style="font-size:12px; color:var(--ios-secondary); margin-top:4px;">
+          ${t.broker_sync_note || t.order_id}
         </div>
       </div>
     `).join('')}
@@ -818,34 +565,23 @@ function openSymbolChart(sym) {
   viewModel.dispatch({ type: 'LOAD_CHART', symbol: sym });
 }
 
-document.querySelectorAll('.tab-item').forEach(btn => {
-  btn.addEventListener('click', () => switchTab(btn.dataset.tab));
-});
+function sendManualOrder(side) {
+  const sym = document.getElementById('chartSymbolSelect').value;
+  viewModel.dispatch({ type: 'MANUAL_ORDER', symbol: sym, side });
+}
 
+document.querySelectorAll('.tab-item').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
 document.getElementById('btnUnlock').addEventListener('click', async () => {
-  const key = document.getElementById('authKeyInput').value;
   try {
-    await repository.verifyAuth(key);
+    await repository.verifyAuth(document.getElementById('authKeyInput').value);
     document.getElementById('lockSheet').classList.add('hidden');
     viewModel.startLifecycle();
-  } catch (e) {
-    document.getElementById('authError').textContent = e.message;
-  }
+  } catch (e) { document.getElementById('authError').textContent = e.message; }
 });
-
-document.getElementById('btnEnableBiometric').addEventListener('click', () => {
-  localDS.enableFaceId();
-  hapticTap(25);
-  alert('Face ID activado para desbloqueo rápido en este iPhone 16e.');
+document.getElementById('btnEnableBiometric').addEventListener('click', () => { localDS.enableFaceId(); alert('Face ID activado.'); });
+document.getElementById('btnFaceId').addEventListener('click', () => {
+  if (localDS.hasFaceIdEnabled()) { document.getElementById('lockSheet').classList.add('hidden'); viewModel.startLifecycle(); }
 });
-
-document.getElementById('btnFaceId').addEventListener('click', async () => {
-  if (localDS.hasFaceIdEnabled()) {
-    document.getElementById('lockSheet').classList.add('hidden');
-    viewModel.startLifecycle();
-  }
-});
-
 document.getElementById('btnCreateAccount').addEventListener('click', () => {
   const sym = document.getElementById('accSymbol').value;
   viewModel.dispatch({
@@ -862,21 +598,14 @@ document.getElementById('btnCreateAccount').addEventListener('click', () => {
   });
   openSymbolChart(sym);
 });
-
-document.getElementById('chartSymbolSelect').addEventListener('change', (e) => {
-  viewModel.dispatch({ type: 'LOAD_CHART', symbol: e.target.value });
-});
-document.getElementById('btnRefreshChart').addEventListener('click', () => {
-  viewModel.dispatch({ type: 'LOAD_CHART' });
-});
-
+document.getElementById('chartSymbolSelect').addEventListener('change', (e) => viewModel.dispatch({ type: 'LOAD_CHART', symbol: e.target.value }));
+document.getElementById('btnRefreshChart').addEventListener('click', () => viewModel.dispatch({ type: 'LOAD_CHART' }));
 document.getElementById('btnSendChat').addEventListener('click', () => {
   const inp = document.getElementById('chatInput');
   if (!inp.value.trim()) return;
   viewModel.dispatch({ type: 'ASK_REMY', message: inp.value.trim() });
   inp.value = '';
 });
-
 document.getElementById('btnSaveParams').addEventListener('click', () => {
   viewModel.dispatch({
     type: 'SAVE_PARAMS',
@@ -889,20 +618,14 @@ document.getElementById('btnSaveParams').addEventListener('click', () => {
   });
   alert('Parámetros guardados');
 });
-
 document.getElementById('btnLogout').addEventListener('click', () => {
-  if (localDS.hasFaceIdEnabled()) {
-    document.getElementById('btnFaceId').classList.remove('hidden');
-  } else {
-    localDS.clearKey();
-  }
+  if (localDS.hasFaceIdEnabled()) document.getElementById('btnFaceId').classList.remove('hidden');
+  else localDS.clearKey();
   viewModel.stopLifecycle();
   document.getElementById('lockSheet').classList.remove('hidden');
 });
 
-window.addEventListener('beforeunload', () => viewModel.stopLifecycle());
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/static/sw.js').catch(() => {});
-
 if (localDS.getKey() && !localDS.hasFaceIdEnabled()) {
   document.getElementById('lockSheet').classList.add('hidden');
   viewModel.startLifecycle();

@@ -1,637 +1,763 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" class="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Apple Trader" />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#07080B" />
   <link rel="manifest" href="/static/manifest.json" />
-  <title>Apple Trader • iPhone 16e</title>
+  <title>Apple Trader • Obsidian Vault</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
+
   <style>
     :root {
-      --oled-black: #000000;
-      --ios-surface: #111622;
-      --ios-elevated: #1C2333;
-      --ios-separator: rgba(255, 255, 255, 0.10);
-      --ios-label: #FFFFFF;
-      --ios-secondary: #8E9BAE;
-      --ios-green: #30D158;
-      --ios-red: #FF453A;
-      --ios-blue: #0A84FF;
-      --ios-amber: #FFD60A;
-      --safe-top: max(env(safe-area-inset-top, 47px), 16px);
-      --safe-bottom: max(env(safe-area-inset-bottom, 34px), 14px);
+      --bg-obsidian: #07080B;
+      --surface-card: #0E1016;
+      --border-hairline: rgba(255, 255, 255, 0.08);
+      --neon-emerald: #10F5A0;
+      --champagne-gold: #E5C17B;
+      --danger-crimson: #FF455A;
+      --safe-top: max(env(safe-area-inset-top, 20px), 16px);
+      --safe-bottom: max(env(safe-area-inset-bottom, 24px), 16px);
     }
+
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-    html, body {
-      margin: 0; padding: 0;
-      background: var(--oled-black); color: var(--ios-label);
-      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", sans-serif;
+
+    body {
+      margin: 0;
+      background-color: var(--bg-obsidian);
+      color: #F4F6FA;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      padding-top: var(--safe-top);
+      padding-bottom: calc(88px + var(--safe-bottom));
+      overflow-x: hidden;
     }
-    body { padding-top: var(--safe-top); padding-bottom: calc(86px + var(--safe-bottom)); }
-    .ios-nav-bar {
-      position: sticky; top: 0; z-index: 30;
-      background: rgba(0, 0, 0, 0.84);
-      backdrop-filter: saturate(180%) blur(20px);
-      border-bottom: 0.5px solid var(--ios-separator);
-      padding: 10px 16px 12px;
-      display: flex; justify-content: space-between; align-items: center;
+
+    .tabular-nums {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
     }
-    .ios-title { font-size: 18px; font-weight: 700; display: flex; align-items: center; gap: 6px; }
-    .pill { font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px; }
-    .pill-green { background: rgba(48, 209, 88, 0.18); color: var(--ios-green); }
-    .pill-amber { background: rgba(255, 214, 10, 0.18); color: var(--ios-amber); }
-    .pill-blue  { background: rgba(10, 132, 255, 0.20); color: var(--ios-blue); }
-    .viewport-16e { width: 100%; max-width: 430px; margin: 0 auto; padding: 12px 16px; }
-    .ios-card {
-      background: var(--ios-surface); border: 0.5px solid var(--ios-separator);
-      border-radius: 20px; padding: 16px; margin-bottom: 12px;
+
+    .kast-metal-card {
+      background: linear-gradient(145deg, rgba(24, 27, 37, 0.92) 0%, rgba(11, 13, 19, 0.96) 55%, rgba(19, 22, 31, 0.92) 100%);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      box-shadow: 0 18px 40px -15px rgba(0, 0, 0, 0.85), inset 0 1px 0 0 rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
     }
-    .kpi-grid-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-    .kpi-tile { background: var(--ios-surface); border: 0.5px solid var(--ios-separator); border-radius: 18px; padding: 14px; }
-    .kpi-caption { font-size: 12px; color: var(--ios-secondary); }
-    .kpi-number { font-size: 22px; font-weight: 700; margin-top: 4px; }
-    button {
-      min-height: 44px; border: none; border-radius: 14px; padding: 0 16px;
-      font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer;
+
+    .kast-gold-edge {
+      border: 1px solid rgba(229, 193, 123, 0.24);
+      box-shadow: 0 18px 42px -16px rgba(229, 193, 123, 0.12), inset 0 1px 0 0 rgba(229, 193, 123, 0.22);
     }
-    button:active { transform: scale(0.97); opacity: 0.85; }
-    .btn-green { background: var(--ios-green); color: #000000; }
-    .btn-red   { background: var(--ios-red); color: #FFFFFF; }
-    .btn-blue  { background: var(--ios-blue); color: #FFFFFF; }
-    .btn-gray  { background: var(--ios-elevated); color: var(--ios-label); }
-    .btn-full  { width: 100%; }
-    input, select {
-      width: 100%; min-height: 44px; background: var(--ios-elevated); color: var(--ios-label);
-      border: 0.5px solid var(--ios-separator); border-radius: 12px; padding: 10px 12px;
-      font-size: 16px; font-family: inherit; margin-top: 6px; margin-bottom: 12px; outline: none;
+
+    .obsidian-panel {
+      background: rgba(14, 16, 22, 0.86);
+      border: 1px solid var(--border-hairline);
+      backdrop-filter: blur(16px);
     }
-    label { font-size: 13px; color: var(--ios-secondary); font-weight: 600; }
-    .ios-tab-bar {
-      position: fixed; bottom: 0; left: 0; right: 0; z-index: 40;
-      background: rgba(17, 22, 34, 0.88); backdrop-filter: saturate(180%) blur(22px);
-      border-top: 0.5px solid var(--ios-separator);
-      display: grid; grid-template-columns: repeat(6, 1fr); padding: 6px 4px var(--safe-bottom);
+
+    .vault-carousel {
+      display: flex;
+      gap: 14px;
+      overflow-x: auto;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+      padding-bottom: 4px;
     }
-    .tab-item {
-      min-height: 48px; background: transparent; color: var(--ios-secondary); padding: 4px 2px;
-      border-radius: 10px; display: flex; flex-direction: column; align-items: center;
-      justify-content: center; gap: 2px; font-size: 10px; font-weight: 600;
+    .vault-carousel::-webkit-scrollbar { display: none; }
+    .vault-slide {
+      flex: 0 0 88%;
+      scroll-snap-align: center;
     }
-    .tab-item.active { color: var(--ios-blue); }
-    .tab-icon { font-size: 19px; line-height: 1; }
+
+    .slide-track {
+      position: relative;
+      height: 54px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, rgba(16, 245, 160, 0.08), rgba(255, 69, 90, 0.10));
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      overflow: hidden;
+      user-select: none;
+      touch-action: pan-y;
+    }
+    .slide-thumb {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: 44px;
+      height: 44px;
+      border-radius: 999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: grab;
+      transition: background-color 0.2s ease;
+      z-index: 10;
+    }
+    .slide-thumb:active { cursor: grabbing; }
+
     .screen { display: none; }
-    .screen.active { display: block; }
-    .imessage-feed { height: 52vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 4px 2px 10px; }
-    .imsg { max-width: 82%; padding: 10px 14px; border-radius: 18px; font-size: 15px; line-height: 1.38; }
-    .imsg-user { align-self: flex-end; background: var(--ios-blue); color: #FFF; border-bottom-right-radius: 4px; }
-    .imsg-remy { align-self: flex-start; background: var(--ios-elevated); color: #FFF; border-bottom-left-radius: 4px; }
-    .lock-sheet {
-      position: fixed; inset: 0; z-index: 90; background: var(--oled-black);
-      display: flex; align-items: center; justify-content: center; padding: 20px;
-    }
-    .hidden { display: none !important; }
-    canvas { width: 100%; height: 270px; display: block; background: #070A12; border-radius: 14px; }
+    .screen.active { display: block; animation: fadeIn 0.22s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
   </style>
 </head>
 <body>
 
-  <div id="lockSheet" class="lock-sheet">
-    <div class="ios-card" style="width:100%; max-width:361px;">
-      <div style="font-size:24px; font-weight:800; margin-bottom:6px;">🍏 Apple Trader</div>
-      <div style="font-size:14px; color:var(--ios-secondary); margin-bottom:16px;">
-        Desbloquea con Face ID, tu <b>API_SECRET_KEY</b> o la clave maestra <b>Remy</b>.
+  <div id="lockScreen" class="fixed inset-0 z-50 flex items-center justify-center px-5" style="background: radial-gradient(circle at top, #131724 0%, #07080B 72%);">
+    <div class="kast-metal-card kast-gold-edge w-full max-w-sm rounded-3xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <span class="text-xs font-semibold tracking-widest uppercase text-[#E5C17B]">Obsidian Private Vault</span>
+        <span class="w-2 h-2 rounded-full bg-[#10F5A0] animate-ping"></span>
       </div>
-      <label>Clave de Acceso o Recuperación</label>
-      <input id="authKeyInput" type="password" placeholder="Ej. Remy o API_SECRET_KEY" />
-      <div id="authError" style="color:var(--ios-red); font-size:13px; margin-bottom:10px;"></div>
-      <button id="btnUnlock" class="btn-green btn-full" style="margin-bottom:10px;">Desbloquear Sistema</button>
-      <button id="btnFaceId" class="btn-gray btn-full hidden">Desbloquear con Face ID</button>
+      <h1 class="text-2xl font-extrabold tracking-tight text-white mb-1">Apple Trader</h1>
+      <p class="text-xs text-slate-400 mb-5 leading-relaxed">
+        Monitor pasivo multi-bróker Zero-Touch. Ingresa tu <span class="text-slate-200 font-medium">API_SECRET_KEY</span> o clave maestra.
+      </p>
+      <label class="block text-[11px] uppercase tracking-wider text-slate-400 mb-1.5">Credencial de Bóveda</label>
+      <input id="authInput" type="password" placeholder="••••••••••••"
+        class="w-full h-12 rounded-xl bg-[#07080B] border border-white/10 px-4 text-sm text-white focus:outline-none focus:border-[#10F5A0] mb-3" />
+      <div id="authErr" class="text-xs text-[#FF455A] min-h-[18px] mb-2"></div>
+      <button id="btnUnlock" class="w-full h-12 rounded-xl font-bold text-sm text-[#07080B] bg-[#10F5A0] hover:brightness-110 active:scale-[0.99] transition">
+        Acceder a Bóveda
+      </button>
     </div>
   </div>
 
-  <header class="ios-nav-bar">
-    <div class="ios-title">🍏 Apple Trader <span style="color:var(--ios-blue); font-size:14px;">16e • Alpaca Live</span></div>
-    <div style="display:flex; gap:6px; align-items:center;">
-      <span id="offlinePill" class="pill pill-blue hidden">Caché Offline</span>
-      <span id="botPill" class="pill pill-amber">EN PAUSA</span>
+  <header class="sticky top-0 z-30 border-b border-white/[0.07] bg-[#07080B]/85 backdrop-blur-xl">
+    <div class="max-w-md mx-auto px-4 py-3 flex items-center justify-between">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-extrabold tracking-tight text-white">APPLE TRADER</span>
+          <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#E5C17B]/15 text-[#E5C17B] border border-[#E5C17B]/30">OBSIDIAN</span>
+        </div>
+        <div id="headerSub" class="text-[11px] text-slate-400 mt-0.5 tabular-nums">Sincronizando telemetría...</div>
+      </div>
+
+      <div class="flex items-center gap-2.5">
+        <canvas id="pulseWaveCanvas" width="76" height="28" class="rounded-lg bg-white/[0.02] border border-white/[0.06]"></canvas>
+        <span id="botStatusBadge" class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#10F5A0]/15 text-[#10F5A0] border border-[#10F5A0]/30">
+          ACTIVO
+        </span>
+      </div>
     </div>
   </header>
 
-  <main class="viewport-16e">
-    <!-- TAB 1: PRINCIPAL -->
-    <section id="tab-home" class="screen active">
-      <div id="homeStateRoot"></div>
-    </section>
+  <main class="max-w-md mx-auto px-4 pt-4">
 
-    <!-- TAB 2: CUENTAS -->
-    <section id="tab-accounts" class="screen">
-      <div class="ios-card">
-        <div style="font-size:17px; font-weight:700; margin-bottom:12px;">Vincular Cuenta (ALPACA / SIMULATOR)</div>
-        <label>Nombre de Cuenta</label>
-        <input id="accName" placeholder="Ej. Alpaca Paper Fabian" />
-        <label>Bróker</label>
-        <select id="accBroker">
-          <option value="ALPACA">Alpaca (Ejecución Real REST /v2/orders)</option>
-          <option value="SIMULATOR">Simulador Local</option>
-        </select>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-          <div>
-            <label>Modo</label>
-            <select id="accMode">
-              <option value="PAPER">PAPER (Demo)</option>
-              <option value="LIVE">LIVE (Real)</option>
-            </select>
-          </div>
-          <div>
-            <label>Activo Inicial</label>
-            <select id="accSymbol">
-              <option value="BTC/USD">BTC/USD (Cripto 24/7)</option>
-              <option value="ETH/USD">ETH/USD (Cripto 24/7)</option>
-              <option value="AAPL">AAPL (Acción)</option>
-              <option value="NVDA">NVDA (Acción)</option>
-            </select>
+    <section id="view-dashboard" class="screen active space-y-4">
+
+      <div class="kast-metal-card kast-gold-edge rounded-3xl p-5 relative overflow-hidden">
+        <div class="flex items-center justify-between text-[11px] text-slate-400 mb-1">
+          <span class="uppercase tracking-widest font-semibold text-[#E5C17B]">Patrimonio Consolidado</span>
+          <span id="utcResetBadge" class="tabular-nums text-slate-400">UTC 00:00 • --</span>
+        </div>
+
+        <div class="flex items-baseline justify-between mt-1">
+          <div id="kpiTotalEquity" class="text-3xl font-extrabold tracking-tight text-white tabular-nums">$0.00</div>
+          <div id="kpiDailyPnlPill" class="tabular-nums text-xs font-bold px-2.5 py-1 rounded-full bg-[#10F5A0]/15 text-[#10F5A0]">
+            +$0.00 (0.00%)
           </div>
         </div>
-        <label>Saldo Inicial (USD)</label>
-        <input id="accBalance" type="number" inputmode="decimal" value="1000" />
-        <label>API Key ID (Alpaca PK...)</label>
-        <input id="accKey" placeholder="PK4GOKI..." />
-        <label>API Secret Key</label>
-        <input id="accSecret" type="password" placeholder="••••••••" />
-        <button id="btnCreateAccount" class="btn-green btn-full">+ Guardar y Abrir Gráfico</button>
-      </div>
-      <div id="accountsListRoot"></div>
-    </section>
 
-    <!-- TAB 3: GRÁFICOS + EJECUCIÓN DIRECTA -->
-    <section id="tab-chart" class="screen">
-      <div class="ios-card">
-        <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
-          <select id="chartSymbolSelect" style="margin:0; flex:1;">
-            <option value="BTC/USD">BTC/USD (24/7 Alpaca)</option>
-            <option value="ETH/USD">ETH/USD (24/7 Alpaca)</option>
-            <option value="AAPL">AAPL (Apple)</option>
-            <option value="NVDA">NVDA (Nvidia)</option>
-            <option value="TSLA">TSLA (Tesla)</option>
-          </select>
-          <button id="btnRefreshChart" class="btn-gray" style="min-width:48px;">↻</button>
-        </div>
-        <div id="chartMeta" style="font-size:12px; color:var(--ios-secondary); margin-bottom:10px;">Cargando velas...</div>
-        <canvas id="candleCanvas" width="722" height="500"></canvas>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px;">
-          <button class="btn-green" onclick="sendManualOrder('BUY')">⚡ Comprar Directo</button>
-          <button class="btn-red" onclick="sendManualOrder('SELL')">⚡ Vender / Cerrar</button>
+        <div class="grid grid-cols-3 gap-2.5 mt-5 pt-4 border-t border-white/[0.08]">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Capital Libre</div>
+            <div id="kpiFreeCap" class="text-sm font-bold text-white tabular-nums mt-0.5">$0.00</div>
+          </div>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">En Uso</div>
+            <div id="kpiUsedCap" class="text-sm font-bold text-[#E5C17B] tabular-nums mt-0.5">$0.00</div>
+          </div>
+          <div>
+            <div class="text-[10px] uppercase tracking-wider text-slate-400">Hoy W / L • DD</div>
+            <div id="kpiDailyWL" class="text-sm font-bold text-slate-200 tabular-nums mt-0.5">0W/0L • 0%</div>
+          </div>
         </div>
       </div>
+
+      <div class="obsidian-panel rounded-2xl p-3">
+        <div id="slideTrack" class="slide-track flex items-center justify-center">
+          <div id="slideThumb" class="slide-thumb bg-[#10F5A0] text-[#07080B] shadow-lg">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+            </svg>
+          </div>
+          <span id="slideLabel" class="text-xs font-semibold tracking-wide text-slate-300 pointer-events-none pl-6">
+            Desliza para pausar ejecución →
+          </span>
+        </div>
+        <div id="botSignalLine" class="text-[11px] text-slate-400 mt-2 px-1 truncate">
+          Motor observador en espera de lectura...
+        </div>
+      </div>
+
+      <div>
+        <div class="flex items-center justify-between mb-2 px-1">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Cuentas & Brókers Conectados</span>
+          <span id="accountsCounter" class="text-[11px] text-[#E5C17B] tabular-nums">0 bóvedas</span>
+        </div>
+        <div id="accountsCarousel" class="vault-carousel">
+          <div class="vault-slide kast-metal-card rounded-2xl p-4 text-xs text-slate-400">
+            Cargando tarjetas individuales de brókers...
+          </div>
+        </div>
+      </div>
+
+      <div class="obsidian-panel rounded-3xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <div class="text-xs font-bold text-white flex items-center gap-2">
+              <span id="chartSymbolLabel">BTC/USD</span>
+              <span class="text-[10px] font-normal text-slate-400">• Flujo en vivo</span>
+            </div>
+            <div class="text-[10px] text-slate-400">Marcadores de entrada/salida renderizados en cliente</div>
+          </div>
+          <button id="btnForceSync" class="text-xs px-3 py-1.5 rounded-xl bg-white/[0.06] text-slate-200 hover:bg-white/[0.12] transition">
+            ↻ Sync
+          </button>
+        </div>
+        <div id="tvChartContainer" class="w-full h-[230px] rounded-2xl overflow-hidden bg-[#07080B]"></div>
+      </div>
+
     </section>
 
-    <!-- TAB 4: INFO TRADING & ÓRDENES REALES EN ALPACA -->
-    <section id="tab-info" class="screen">
-      <div id="infoRoot"></div>
+    <section id="view-activity" class="screen space-y-4">
+      <div class="obsidian-panel rounded-3xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-[#E5C17B]">Cierres Diarios Archivados (00:00 UTC)</span>
+          <span class="text-[10px] text-slate-400">Últimos 7 días</span>
+        </div>
+        <div id="dailyArchiveList" class="space-y-2 text-xs text-slate-400">
+          Sin cierres archivados aún (el primer corte automático ocurre a las 00:00 UTC).
+        </div>
+      </div>
+
+      <div class="obsidian-panel rounded-3xl p-4">
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-white">Activity Feed • Ejecuciones</span>
+          <span id="feedCount" class="text-[11px] text-slate-400 tabular-nums">0 mov.</span>
+        </div>
+        <div id="activityFeedList" class="space-y-2.5"></div>
+      </div>
     </section>
 
-    <!-- TAB 5: REMY IA -->
-    <section id="tab-remy" class="screen">
-      <div class="ios-card">
-        <div style="font-size:17px; font-weight:700; margin-bottom:8px;">🧠 Remy • Copiloto Neuronal</div>
-        <div id="chatFeed" class="imessage-feed"></div>
-        <div style="display:flex; gap:8px; margin-top:8px;">
-          <input id="chatInput" style="margin:0; flex:1;" placeholder="Mensaje para Remy..." />
-          <button id="btnSendChat" class="btn-blue">Enviar</button>
+    <section id="view-vault" class="screen space-y-4">
+      <div class="kast-metal-card rounded-3xl p-5">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-sm font-extrabold text-white">🔐 Bóveda Multi-Bróker</span>
+          <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#10F5A0]/15 text-[#10F5A0]">Fernet AES-256</span>
+        </div>
+        <p class="text-xs text-slate-400 mb-4 leading-relaxed">
+          Conecta cuentas de Cripto, Acciones, Forex o Futuros. El servidor verifica que las llaves no posean permisos de retiro antes de cifrarlas.
+        </p>
+
+        <div class="space-y-3">
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">Alias de la Cuenta</label>
+            <input id="vName" placeholder="Ej. Alpaca Principal / Binance Sub-01"
+              class="w-full h-11 rounded-xl bg-[#07080B] border border-white/10 px-3.5 text-sm text-white focus:outline-none focus:border-[#E5C17B]" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Bróker / Exchange</label>
+              <select id="vBroker" class="w-full h-11 rounded-xl bg-[#07080B] border border-white/10 px-3 text-xs text-white focus:outline-none">
+                <option value="ALPACA">Alpaca (Acciones/Cripto)</option>
+                <option value="OANDA">OANDA (Forex/Oro)</option>
+                <option value="BINANCE">Binance (Cripto)</option>
+                <option value="BYBIT">Bybit (Cripto)</option>
+                <option value="KRAKEN">Kraken Pro (Cripto)</option>
+                <option value="IBKR">Interactive Brokers</option>
+                <option value="PEPPERSTONE">Pepperstone (CFDs)</option>
+                <option value="MT5">MetaTrader 5 Bridge</option>
+                <option value="TRADOVATE">Tradovate (Futuros)</option>
+                <option value="SIMULATOR">Sandbox Simulador</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Entorno</label>
+              <select id="vMode" class="w-full h-11 rounded-xl bg-[#07080B] border border-white/10 px-3 text-xs text-white focus:outline-none">
+                <option value="PAPER">PAPER / Demo</option>
+                <option value="LIVE">LIVE / Real</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Activo Base</label>
+              <input id="vSymbol" value="BTC/USD"
+                class="w-full h-11 rounded-xl bg-[#07080B] border border-white/10 px-3.5 text-sm text-white uppercase focus:outline-none" />
+            </div>
+            <div>
+              <label class="block text-[11px] text-slate-400 mb-1">Balance Ref. (USD)</label>
+              <input id="vBalance" type="number" value="1000"
+                class="w-full h-11 rounded-xl bg-[#07080B] border border-white/10 px-3.5 text-sm text-white tabular-nums focus:outline-none" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">API Key / Bearer Token</label>
+            <input id="vKey" placeholder="PK..."
+              class="w-full h-11 rounded-xl bg-[#07080B] border border-white/10 px-3.5 text-sm text-white focus:outline-none focus:border-[#10F5A0]" />
+          </div>
+
+          <div>
+            <label class="block text-[11px] text-slate-400 mb-1">API Secret (o Account ID en OANDA)</label>
+            <input id="vSecret" type="password" placeholder="••••••••••••"
+              class="w-full h-11 rounded-xl bg-[#07080B] border border-white/10 px-3.5 text-sm text-white focus:outline-none focus:border-[#10F5A0]" />
+          </div>
+
+          <div id="vaultFeedback" class="text-xs min-h-[18px]"></div>
+
+          <button id="btnAddVaultAccount" class="w-full h-12 rounded-xl font-bold text-sm text-[#07080B] bg-[#E5C17B] hover:brightness-110 active:scale-[0.99] transition">
+            Auditar Permisos y Guardar en Bóveda
+          </button>
         </div>
       </div>
     </section>
 
-    <!-- TAB 6: AJUSTES -->
-    <section id="tab-settings" class="screen">
-      <div class="ios-card">
-        <div style="font-size:16px; font-weight:700; margin-bottom:10px;">⚙️ Gestión de Riesgo y Red Neuronal</div>
-        <label>Cuantía por Operación (USD — mín. $1 en Alpaca)</label>
-        <input id="paramRisk" type="number" inputmode="decimal" step="0.5" value="2.0" />
-        <label>Stop Loss (%)</label>
-        <input id="paramSl" type="number" inputmode="decimal" step="0.05" value="1.25" />
-        <label>Take Profit (%)</label>
-        <input id="paramTp" type="number" inputmode="decimal" step="0.05" value="2.60" />
-        <label>Confianza Mínima Red Neuronal (%)</label>
-        <input id="paramConf" type="number" inputmode="numeric" step="1" value="58" />
-        <button id="btnSaveParams" class="btn-green btn-full" style="margin-bottom:10px;">Guardar Parámetros</button>
-        <button id="btnEnableBiometric" class="btn-blue btn-full">Activar Face ID en este iPhone 16e</button>
-      </div>
-      <button id="btnLogout" class="btn-red btn-full">Bloquear Sesión</button>
-    </section>
   </main>
 
-  <nav class="ios-tab-bar">
-    <button class="tab-item active" data-tab="home"><span class="tab-icon">📊</span>Principal</button>
-    <button class="tab-item" data-tab="accounts"><span class="tab-icon">💳</span>Cuentas</button>
-    <button class="tab-item" data-tab="chart"><span class="tab-icon">🕯️</span>Gráficos</button>
-    <button class="tab-item" data-tab="info"><span class="tab-icon">📈</span>Info</button>
-    <button class="tab-item" data-tab="remy"><span class="tab-icon">🧠</span>Remy</button>
-    <button class="tab-item" data-tab="settings"><span class="tab-icon">⚙️</span>Ajustes</button>
+  <nav class="fixed bottom-0 inset-x-0 z-40 border-t border-white/[0.08] bg-[#07080B]/90 backdrop-blur-xl" style="padding-bottom: var(--safe-bottom);">
+    <div class="max-w-md mx-auto grid grid-cols-3 pt-2 px-4">
+      <button class="nav-btn flex flex-col items-center gap-1 py-1 text-[#10F5A0]" data-target="dashboard">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+        <span class="text-[10px] font-semibold">Cabina</span>
+      </button>
+      <button class="nav-btn flex flex-col items-center gap-1 py-1 text-slate-400" data-target="activity">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        <span class="text-[10px] font-semibold">Actividad</span>
+      </button>
+      <button class="nav-btn flex flex-col items-center gap-1 py-1 text-slate-400" data-target="vault">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/></svg>
+        <span class="text-[10px] font-semibold">Bóveda</span>
+      </button>
+    </div>
   </nav>
 
 <script>
-function hapticTap(ms = 12) { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch {} } }
-function uuidV4() {
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
-  });
-}
+  const STORAGE_KEY = 'at_16e_key';
+  let botIsRunning = true;
+  let tvChart = null;
+  let candleSeries = null;
+  let pollHandle = null;
 
-class LocalStorageDataSource {
-  getKey() { return localStorage.getItem('at_16e_key') || ''; }
-  setKey(k) { localStorage.setItem('at_16e_key', k.trim()); }
-  clearKey() { localStorage.removeItem('at_16e_key'); }
-  hasFaceIdEnabled() { return localStorage.getItem('at_16e_faceid') === '1' && !!this.getKey(); }
-  enableFaceId() { localStorage.setItem('at_16e_faceid', '1'); }
-  saveHomeCache(data) { localStorage.setItem('at_16e_home_cache', JSON.stringify(data)); }
-  readHomeCache() { try { return JSON.parse(localStorage.getItem('at_16e_home_cache')); } catch { return null; } }
-}
+  function getApiKey() {
+    return localStorage.getItem(STORAGE_KEY) || '';
+  }
 
-class OfflineFirstTradingRepository {
-  constructor(localDS) { this.local = localDS; }
-  async _request(method, path, body = null, idempotencyKey = null) {
-    const headers = { 'Content-Type': 'application/json', 'X-API-Key': this.local.getKey() };
-    if (idempotencyKey) headers['X-Idempotency-Key'] = idempotencyKey;
-    const res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : null });
+  async function apiFetch(path, options = {}) {
+    const res = await fetch(path, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': getApiKey(),
+        ...(options.headers || {}),
+      },
+    });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.detail || `Error HTTP ${res.status}`);
+    if (!res.ok) {
+      if (res.status === 401) {
+        document.getElementById('lockScreen').classList.remove('hidden');
+      }
+      throw new Error(data.detail || `HTTP ${res.status}`);
+    }
     return data;
   }
-  async verifyAuth(apiKey) { this.local.setKey(apiKey); return this._request('POST', '/api/bff/v1/auth/verify', {}, uuidV4()); }
-  async loadHome() {
-    try {
-      const data = await this._request('GET', '/api/bff/v1/home');
-      this.local.saveHomeCache(data);
-      return { data, fromCache: false };
-    } catch (err) {
-      const cached = this.local.readHomeCache();
-      if (cached) return { data: cached, fromCache: true };
-      throw err;
+
+  (function initAviciiPulse() {
+    const canvas = document.getElementById('pulseWaveCanvas');
+    const ctx = canvas.getContext('2d');
+    let phase = 0;
+
+    function drawWave() {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const amp = botIsRunning ? 8.5 : 2.0;
+      const speed = botIsRunning ? 0.14 : 0.03;
+      const color = botIsRunning ? '#10F5A0' : '#E5C17B';
+
+      ctx.beginPath();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = color;
+      ctx.shadowBlur = botIsRunning ? 8 : 0;
+      ctx.shadowColor = color;
+
+      for (let x = 0; x < w; x++) {
+        const envelope = Math.sin((x / w) * Math.PI);
+        const y = (h / 2) + Math.sin(x * 0.18 + phase) * amp * envelope;
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      phase += speed;
+      requestAnimationFrame(drawWave);
     }
-  }
-  async toggleBot(isRunning, symbol) { return this._request('POST', '/api/bff/v1/bot/toggle', { is_running: isRunning, symbol }, uuidV4()); }
-  async executeManualOrder(symbol, side) { return this._request('POST', '/api/bff/v1/orders/execute', { symbol, side }, uuidV4()); }
-  async createAccount(payload) { return this._request('POST', '/api/bff/v1/accounts', payload, uuidV4()); }
-  async toggleAccount(id) { return this._request('POST', `/api/bff/v1/accounts/${id}/toggle`, {}, uuidV4()); }
-  async deleteAccount(id) { return this._request('DELETE', `/api/bff/v1/accounts/${id}`); }
-  async saveParams(payload) { return this._request('POST', '/api/bff/v1/bot/params', payload, uuidV4()); }
-  async loadChart(symbol) { return this._request('GET', `/api/bff/v1/chart/${encodeURIComponent(symbol)}`); }
-  async askRemy(message) { return this._request('POST', '/api/bff/v1/chat/remy', { message }, uuidV4()); }
-}
+    drawWave();
+  })();
 
-class IPhone16eViewModel {
-  constructor(repo) {
-    this.repo = repo;
-    this.state = {
-      uiStatus: 'LOADING',
-      errorMessage: '',
-      fromCache: false,
-      home: null,
-      selectedSymbol: 'BTC/USD',
-      chatMessages: [
-        { role: 'assistant', content: '¡Hola! Ya estoy conectado directamente a la API de órdenes reales de Alpaca (/v2/orders).' }
-      ],
-    };
-    this.listeners = [];
-    this.pollingTimer = null;
-  }
-  subscribe(fn) { this.listeners.push(fn); fn(this.state); }
-  setState(patch) { this.state = Object.freeze({ ...this.state, ...patch }); this.listeners.forEach((fn) => fn(this.state)); }
-  startLifecycle() {
-    this.stopLifecycle();
-    this.dispatch({ type: 'LOAD_HOME' });
-    this.pollingTimer = setInterval(() => this.dispatch({ type: 'LOAD_HOME', silent: true }), 15000);
-  }
-  stopLifecycle() { if (this.pollingTimer) { clearInterval(this.pollingTimer); this.pollingTimer = null; } }
+  function initLightweightChart() {
+    const container = document.getElementById('tvChartContainer');
+    if (!window.LightweightCharts || tvChart) return;
 
-  async dispatch(intent) {
-    try {
-      switch (intent.type) {
-        case 'LOAD_HOME': {
-          if (!intent.silent && !this.state.home) this.setState({ uiStatus: 'LOADING' });
-          const res = await this.repo.loadHome();
-          this.setState({
-            uiStatus: 'SUCCESS',
-            home: res.data,
-            fromCache: res.fromCache,
-            selectedSymbol: res.data.selected_symbol || this.state.selectedSymbol,
+    tvChart = LightweightCharts.createChart(container, {
+      width: container.clientWidth,
+      height: 230,
+      layout: {
+        background: { type: 'solid', color: '#07080B' },
+        textColor: '#94A3B8',
+        fontFamily: 'JetBrains Mono, monospace',
+        fontSize: 10,
+      },
+      grid: {
+        vertLines: { color: 'rgba(255,255,255,0.04)' },
+        horzLines: { color: 'rgba(255,255,255,0.04)' },
+      },
+      rightPriceScale: { borderColor: 'rgba(255,255,255,0.08)' },
+      timeScale: { borderColor: 'rgba(255,255,255,0.08)', timeVisible: true },
+    });
+
+    candleSeries = tvChart.addCandlestickSeries({
+      upColor: '#10F5A0',
+      downColor: '#FF455A',
+      borderVisible: false,
+      wickUpColor: '#10F5A0',
+      wickDownColor: '#FF455A',
+    });
+
+    window.addEventListener('resize', () => {
+      if (tvChart) tvChart.applyOptions({ width: container.clientWidth });
+    });
+  }
+
+  (function initSlideToPause() {
+    const track = document.getElementById('slideTrack');
+    const thumb = document.getElementById('slideThumb');
+    let dragging = false;
+    let startX = 0;
+    let currentX = 0;
+
+    function maxSlide() {
+      return track.clientWidth - thumb.clientWidth - 8;
+    }
+
+    function onStart(clientX) {
+      dragging = true;
+      startX = clientX - currentX;
+      thumb.style.transition = 'none';
+    }
+
+    function onMove(clientX) {
+      if (!dragging) return;
+      const limit = maxSlide();
+      currentX = Math.max(0, Math.min(limit, clientX - startX));
+      thumb.style.transform = `translateX(${currentX}px)`;
+    }
+
+    async function onEnd() {
+      if (!dragging) return;
+      dragging = false;
+      const limit = maxSlide();
+      thumb.style.transition = 'transform 0.25s ease';
+
+      if (currentX >= limit * 0.78) {
+        currentX = 0;
+        thumb.style.transform = 'translateX(0px)';
+        try {
+          await apiFetch('/api/observer/v1/bot/slide-pause', {
+            method: 'POST',
+            body: JSON.stringify({ paused: botIsRunning }),
           });
-          break;
+          await refreshTelemetry(true);
+        } catch (err) {
+          alert(err.message);
         }
-        case 'TOGGLE_BOT': {
-          hapticTap(18);
-          await this.repo.toggleBot(intent.isRunning, intent.symbol);
-          await this.dispatch({ type: 'LOAD_HOME' });
-          break;
-        }
-        case 'MANUAL_ORDER': {
-          hapticTap(20);
-          const res = await this.repo.executeManualOrder(intent.symbol, intent.side);
-          const summary = (res.results || []).map(r => `${r.account}: ${r.message}`).join('\n');
-          alert(summary || 'Orden enviada');
-          await this.dispatch({ type: 'LOAD_HOME' });
-          break;
-        }
-        case 'CREATE_ACCOUNT': {
-          hapticTap(15);
-          await this.repo.createAccount(intent.payload);
-          this.setState({ selectedSymbol: intent.payload.default_symbol });
-          await this.dispatch({ type: 'LOAD_HOME' });
-          await this.dispatch({ type: 'LOAD_CHART', symbol: intent.payload.default_symbol });
-          break;
-        }
-        case 'TOGGLE_ACCOUNT': {
-          hapticTap(14);
-          await this.repo.toggleAccount(intent.id);
-          await this.dispatch({ type: 'LOAD_HOME' });
-          break;
-        }
-        case 'DELETE_ACCOUNT': {
-          hapticTap(20);
-          await this.repo.deleteAccount(intent.id);
-          await this.dispatch({ type: 'LOAD_HOME' });
-          break;
-        }
-        case 'SAVE_PARAMS': {
-          hapticTap(12);
-          await this.repo.saveParams(intent.payload);
-          await this.dispatch({ type: 'LOAD_HOME' });
-          break;
-        }
-        case 'LOAD_CHART': {
-          const sym = intent.symbol || this.state.selectedSymbol;
-          this.setState({ selectedSymbol: sym });
-          const data = await this.repo.loadChart(sym);
-          renderCandlestick16e(data);
-          break;
-        }
-        case 'ASK_REMY': {
-          hapticTap(10);
-          const msgs = [...this.state.chatMessages, { role: 'user', content: intent.message }, { role: 'assistant', content: 'Consultando Alpaca y red neuronal...' }];
-          this.setState({ chatMessages: msgs });
-          const res = await this.repo.askRemy(intent.message);
-          this.setState({ chatMessages: [...msgs.slice(0, -1), { role: 'assistant', content: res.reply }] });
-          break;
-        }
+      } else {
+        currentX = 0;
+        thumb.style.transform = 'translateX(0px)';
+      }
+    }
+
+    thumb.addEventListener('mousedown', (e) => onStart(e.clientX));
+    window.addEventListener('mousemove', (e) => onMove(e.clientX));
+    window.addEventListener('mouseup', onEnd);
+
+    thumb.addEventListener('touchstart', (e) => onStart(e.touches[0].clientX), { passive: true });
+    window.addEventListener('touchmove', (e) => onMove(e.touches[0].clientX), { passive: true });
+    window.addEventListener('touchend', onEnd);
+  })();
+
+  function fmtUsd(v) {
+    const n = Number(v || 0);
+    return `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  async function refreshTelemetry(force = false) {
+    try {
+      const data = await apiFetch(`/api/observer/v1/telemetry?force=${force}`);
+      botIsRunning = Boolean(data.bot.is_running);
+
+      const badge = document.getElementById('botStatusBadge');
+      const slideLabel = document.getElementById('slideLabel');
+      const slideThumb = document.getElementById('slideThumb');
+
+      if (botIsRunning) {
+        badge.textContent = 'OPERANDO';
+        badge.className = 'text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#10F5A0]/15 text-[#10F5A0] border border-[#10F5A0]/30';
+        slideLabel.textContent = 'Desliza para pausar ejecución →';
+        slideThumb.style.backgroundColor = '#10F5A0';
+      } else {
+        badge.textContent = 'PAUSADO';
+        badge.className = 'text-[10px] font-bold px-2.5 py-1 rounded-full bg-[#FF455A]/15 text-[#FF455A] border border-[#FF455A]/30';
+        slideLabel.textContent = 'Desliza para reanudar ciclo →';
+        slideThumb.style.backgroundColor = '#E5C17B';
+      }
+
+      document.getElementById('headerSub').textContent = `${data.bot.selected_symbol} • ${data.portfolio.accounts_count} cuenta(s)`;
+      document.getElementById('botSignalLine').textContent = botIsRunning
+        ? (data.bot.last_signal_summary || 'Escaneando estructura SMC + Red Neuronal...')
+        : (data.bot.pause_reason || 'Bot en pausa segura.');
+
+      const daily = data.daily || {};
+      document.getElementById('utcResetBadge').textContent = `UTC ${daily.utc_date || '--'}`;
+      document.getElementById('kpiTotalEquity').textContent = fmtUsd(data.portfolio.total_equity);
+      document.getElementById('kpiFreeCap').textContent = fmtUsd(data.portfolio.free_capital);
+      document.getElementById('kpiUsedCap').textContent = fmtUsd(data.portfolio.capital_in_use);
+
+      const dPnl = Number(daily.portfolio_daily_pnl_usd || 0);
+      const dPct = Number(daily.portfolio_daily_pnl_pct || 0);
+      const pnlPill = document.getElementById('kpiDailyPnlPill');
+      pnlPill.textContent = `${dPnl >= 0 ? '+' : ''}${fmtUsd(dPnl)} (${dPct >= 0 ? '+' : ''}${dPct.toFixed(2)}%)`;
+      pnlPill.className = `tabular-nums text-xs font-bold px-2.5 py-1 rounded-full ${
+        dPnl >= 0 ? 'bg-[#10F5A0]/15 text-[#10F5A0]' : 'bg-[#FF455A]/15 text-[#FF455A]'
+      }`;
+
+      document.getElementById('kpiDailyWL').textContent =
+        `${daily.wins_today || 0}W/${daily.losses_today || 0}L • ${(daily.portfolio_drawdown_pct || 0).toFixed(1)}%`;
+
+      const accounts = data.accounts || [];
+      document.getElementById('accountsCounter').textContent = `${accounts.length} bóveda(s)`;
+      const carousel = document.getElementById('accountsCarousel');
+
+      if (!accounts.length) {
+        carousel.innerHTML = `
+          <div class="vault-slide kast-metal-card rounded-2xl p-4 text-xs text-slate-400">
+            No hay cuentas vinculadas. Abre la pestaña <b class="text-[#E5C17B]">Bóveda</b> para agregar tu primera API Key.
+          </div>`;
+      } else {
+        carousel.innerHTML = accounts.map((acc) => {
+          const accDaily = (daily.per_account && daily.per_account[acc.account_id]) || {};
+          const fPnl = Number(acc.floating_pnl || 0);
+          const posHtml = (acc.open_positions || []).length
+            ? acc.open_positions.map((p) => `
+                <div class="flex items-center justify-between text-[11px] bg-black/40 rounded-lg px-2.5 py-1.5 mt-1.5 border border-white/[0.05]">
+                  <span class="font-semibold text-white">${p.symbol} <span class="text-[10px] text-slate-400">${p.side}</span></span>
+                  <span class="tabular-nums ${p.unrealized_pnl >= 0 ? 'text-[#10F5A0]' : 'text-[#FF455A]'}">
+                    ${p.unrealized_pnl >= 0 ? '+' : ''}${fmtUsd(p.unrealized_pnl)}
+                  </span>
+                </div>
+              `).join('')
+            : `<div class="text-[11px] text-slate-500 mt-2">Sin posiciones abiertas en este instante</div>`;
+
+          return `
+            <div class="vault-slide kast-metal-card rounded-2xl p-4">
+              <div class="flex items-center justify-between mb-2">
+                <div>
+                  <div class="text-xs font-extrabold text-white flex items-center gap-1.5">
+                    ${acc.name}
+                    <span class="text-[9px] px-1.5 py-0.5 rounded bg-white/10 text-[#E5C17B]">${acc.mode}</span>
+                  </div>
+                  <div class="text-[10px] text-slate-400">${acc.broker_label} • ${acc.category}</div>
+                </div>
+                <div class="text-right">
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${acc.status === 'ONLINE' ? 'bg-[#10F5A0]/15 text-[#10F5A0]' : 'bg-amber-400/15 text-amber-300'}">
+                    ● ${acc.status}
+                  </span>
+                  <div class="text-[10px] text-slate-400 tabular-nums mt-0.5">${acc.latency_ms} ms</div>
+                </div>
+              </div>
+
+              <div class="flex items-baseline justify-between my-2">
+                <div>
+                  <div class="text-[10px] text-slate-400 uppercase">Equity Total</div>
+                  <div class="text-xl font-extrabold text-white tabular-nums">${fmtUsd(acc.total_equity)}</div>
+                </div>
+                <div class="text-right">
+                  <div class="text-[10px] text-slate-400 uppercase">PnL Flotante</div>
+                  <div class="text-sm font-bold tabular-nums ${fPnl >= 0 ? 'text-[#10F5A0]' : 'text-[#FF455A]'}">
+                    ${fPnl >= 0 ? '+' : ''}${fmtUsd(fPnl)}
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 pt-2.5 border-t border-white/[0.07] text-[11px]">
+                <div>
+                  <span class="text-slate-400 block text-[9px]">LIBRE</span>
+                  <span class="font-semibold text-slate-200 tabular-nums">${fmtUsd(acc.free_capital)}</span>
+                </div>
+                <div>
+                  <span class="text-slate-400 block text-[9px]">EN USO</span>
+                  <span class="font-semibold text-[#E5C17B] tabular-nums">${fmtUsd(acc.capital_in_use)}</span>
+                </div>
+                <div>
+                  <span class="text-slate-400 block text-[9px]">HOY (%)</span>
+                  <span class="font-semibold tabular-nums ${(accDaily.daily_pnl_pct || 0) >= 0 ? 'text-[#10F5A0]' : 'text-[#FF455A]'}">
+                    ${(accDaily.daily_pnl_pct || 0) >= 0 ? '+' : ''}${(accDaily.daily_pnl_pct || 0).toFixed(2)}%
+                  </span>
+                </div>
+              </div>
+
+              ${posHtml}
+            </div>
+          `;
+        }).join('');
+      }
+
+      initLightweightChart();
+      document.getElementById('chartSymbolLabel').textContent = data.chart.symbol;
+      if (candleSeries && data.chart.candles && data.chart.candles.length) {
+        candleSeries.setData(data.chart.candles);
+        const markers = (data.activity_feed || [])
+          .filter((t) => t.symbol === data.chart.symbol)
+          .slice(0, 6)
+          .map((t, idx) => {
+            const cRef = data.chart.candles[Math.max(0, data.chart.candles.length - 1 - idx)];
+            return {
+              time: cRef.time,
+              position: t.side === 'BUY' ? 'belowBar' : 'aboveBar',
+              color: t.side === 'BUY' ? '#10F5A0' : '#FF455A',
+              shape: t.side === 'BUY' ? 'arrowUp' : 'arrowDown',
+              text: `${t.side} $${t.amount_usd}`,
+            };
+          })
+          .reverse();
+        candleSeries.setMarkers(markers);
+        tvChart.timeScale().fitContent();
+      }
+
+      const feed = data.activity_feed || [];
+      document.getElementById('feedCount').textContent = `${feed.length} mov.`;
+      document.getElementById('activityFeedList').innerHTML = !feed.length
+        ? `<div class="text-xs text-slate-500 text-center py-4">Sin ejecuciones registradas aún.</div>`
+        : feed.map((item) => {
+            const isBuy = item.side === 'BUY';
+            return `
+              <div class="flex items-center justify-between p-3 rounded-2xl bg-white/[0.03] border border-white/[0.06]">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${isBuy ? 'bg-[#10F5A0]/15 text-[#10F5A0]' : 'bg-[#FF455A]/15 text-[#FF455A]'}">
+                    ${isBuy ? '↗' : '↘'}
+                  </div>
+                  <div class="min-w-0">
+                    <div class="text-xs font-bold text-white truncate">${item.symbol} • ${item.side} <span class="text-[10px] font-normal text-slate-400">(${item.broker})</span></div>
+                    <div class="text-[10px] text-slate-400 truncate">${item.pattern} • ML ${item.confidence_pct}%</div>
+                  </div>
+                </div>
+                <div class="text-right shrink-0 ml-2">
+                  <div class="text-xs font-bold text-white tabular-nums">${fmtUsd(item.amount_usd)}</div>
+                  <div class="text-[10px] text-[#10F5A0] tabular-nums">${item.status}</div>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+      const archive = daily.archived_history || [];
+      if (archive.length) {
+        document.getElementById('dailyArchiveList').innerHTML = archive.map((day) => `
+          <div class="flex items-center justify-between py-2 border-b border-white/[0.06] last:border-0">
+            <span class="font-semibold text-slate-200 tabular-nums">${day.date} UTC</span>
+            <span class="text-[11px] text-slate-400">${(day.accounts || []).length} cuenta(s) archivadas</span>
+          </div>
+        `).join('');
       }
     } catch (err) {
-      if (String(err.message).includes('401')) {
-        document.getElementById('lockSheet').classList.remove('hidden');
-        this.stopLifecycle();
-        return;
+      console.error('Telemetry error:', err);
+    }
+  }
+
+  document.querySelectorAll('.nav-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const target = btn.dataset.target;
+      document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+      document.getElementById(`view-${target}`).classList.add('active');
+      document.querySelectorAll('.nav-btn').forEach((b) => {
+        b.classList.remove('text-[#10F5A0]');
+        b.classList.add('text-slate-400');
+      });
+      btn.classList.remove('text-slate-400');
+      btn.classList.add('text-[#10F5A0]');
+      if (target === 'dashboard' && tvChart) {
+        setTimeout(() => tvChart.timeScale().fitContent(), 50);
       }
-      this.setState({ uiStatus: 'ERROR', errorMessage: err.message });
-    }
-  }
-}
-
-const localDS = new LocalStorageDataSource();
-const repository = new OfflineFirstTradingRepository(localDS);
-const viewModel = new IPhone16eViewModel(repository);
-
-function renderCandlestick16e(snap) {
-  document.getElementById('chartMeta').textContent = `${snap.symbol} • $${snap.last_price} • ${snap.pattern} (${(snap.confidence * 100).toFixed(1)}%)`;
-  const canvas = document.getElementById('candleCanvas');
-  const ctx = canvas.getContext('2d');
-  const W = canvas.width, H = canvas.height;
-  ctx.clearRect(0, 0, W, H);
-  const candles = snap.candles || [];
-  if (!candles.length) return;
-
-  const prices = [...candles.flatMap(c => [c.h, c.l]), snap.stop_loss, snap.take_profit];
-  const minP = Math.min(...prices), maxP = Math.max(...prices);
-  const span = Math.max(1e-6, maxP - minP);
-  const padT = 26, padB = 26, padR = 108;
-  const plotW = W - padR - 14, plotH = H - padT - padB;
-  const yOf = (p) => padT + ((maxP - p) / span) * plotH;
-
-  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-  ctx.fillStyle = '#8E9BAE';
-  ctx.font = '600 18px -apple-system, sans-serif';
-  for (let i = 0; i <= 4; i++) {
-    const y = padT + (plotH / 4) * i;
-    ctx.beginPath(); ctx.moveTo(10, y); ctx.lineTo(W - padR, y); ctx.stroke();
-    const val = maxP - (span / 4) * i;
-    ctx.fillText(val.toFixed(val < 10 ? 4 : 2), W - padR + 8, y + 6);
-  }
-
-  const step = plotW / candles.length;
-  const bodyW = Math.max(5, step * 0.58);
-  candles.forEach((c, idx) => {
-    const x = 12 + idx * step + step / 2;
-    const bull = c.c >= c.o;
-    ctx.strokeStyle = bull ? '#30D158' : '#FF453A';
-    ctx.fillStyle = bull ? '#30D158' : '#FF453A';
-    ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x, yOf(c.h)); ctx.lineTo(x, yOf(c.l)); ctx.stroke();
-    const y1 = yOf(c.o), y2 = yOf(c.c);
-    ctx.fillRect(x - bodyW / 2, Math.min(y1, y2), bodyW, Math.max(3, Math.abs(y2 - y1)));
+    });
   });
-}
 
-viewModel.subscribe((st) => {
-  document.getElementById('offlinePill').classList.toggle('hidden', !st.fromCache);
-  const homeRoot = document.getElementById('homeStateRoot');
-  if (st.uiStatus === 'LOADING') {
-    homeRoot.innerHTML = `<div class="ios-card" style="text-align:center; padding:34px; color:var(--ios-secondary);">Sincronizando Alpaca y red neuronal...</div>`;
-    return;
-  }
-  if (st.uiStatus === 'ERROR') {
-    homeRoot.innerHTML = `<div class="ios-card" style="text-align:center;">
-      <div style="color:var(--ios-red); font-weight:700; margin-bottom:12px;">${st.errorMessage}</div>
-      <button class="btn-green btn-full" onclick="viewModel.dispatch({type:'LOAD_HOME'})">Reintentar</button>
-    </div>`;
-    return;
-  }
-  const d = st.home;
-  if (!d) return;
-
-  const botPill = document.getElementById('botPill');
-  botPill.textContent = d.is_running ? 'OPERANDO' : 'EN PAUSA';
-  botPill.className = `pill ${d.is_running ? 'pill-green' : 'pill-amber'}`;
-
-  homeRoot.innerHTML = `
-    <div class="ios-card">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-        <div style="flex:1;">
-          <div style="font-size:15px; font-weight:700; color:${d.is_running ? 'var(--ios-green)' : 'var(--ios-amber)'};">
-            ${d.is_running ? '● BOT OPERANDO EN ALPACA' : '⏸ BOT EN PAUSA'}
-          </div>
-          <div style="font-size:13px; color:var(--ios-secondary); margin-top:4px; line-height:1.35;">
-            ${d.is_running ? d.last_signal_summary : d.pause_reason}
-          </div>
-        </div>
-        <button class="${d.is_running ? 'btn-red' : 'btn-green'}"
-          onclick="viewModel.dispatch({type:'TOGGLE_BOT', isRunning:${!d.is_running}, symbol:'${d.selected_symbol}'})">
-          ${d.is_running ? 'Detener' : 'Operar'}
-        </button>
-      </div>
-    </div>
-
-    <div class="kpi-grid-2x2">
-      <div class="kpi-tile"><div class="kpi-caption">Balance Total</div><div class="kpi-number">$${d.total_balance.toFixed(2)}</div></div>
-      <div class="kpi-tile"><div class="kpi-caption">Equidad Total</div><div class="kpi-number">$${d.total_equity.toFixed(2)}</div></div>
-      <div class="kpi-tile"><div class="kpi-caption">PnL Hoy</div><div class="kpi-number" style="color:${d.total_daily_pnl >= 0 ? 'var(--ios-green)' : 'var(--ios-red)'}">
-        ${d.total_daily_pnl >= 0 ? '+' : ''}$${d.total_daily_pnl.toFixed(2)}</div></div>
-      <div class="kpi-tile"><div class="kpi-caption">Win Rate ML</div><div class="kpi-number">${d.win_rate}%</div></div>
-    </div>
-
-    <div class="ios-card">
-      <div style="font-size:15px; font-weight:700; margin-bottom:6px;">🧠 Consenso Neuronal (${d.selected_symbol})</div>
-      <div style="font-size:13.5px; color:var(--ios-secondary); line-height:1.45;">
-        Patrón: <b style="color:#FFF">${d.neural_pattern}</b> (${d.neural_trend})<br/>
-        Probabilidad MLP + Random Forest: <b style="color:var(--ios-green)">${(d.neural_confidence * 100).toFixed(1)}%</b>
-      </div>
-    </div>
-  `;
-
-  const accRoot = document.getElementById('accountsListRoot');
-  accRoot.innerHTML = !d.accounts.length
-    ? `<div class="ios-card" style="text-align:center; color:var(--ios-secondary);">No hay cuentas vinculadas aún.</div>`
-    : d.accounts.map(a => `
-      <div class="ios-card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <div>
-            <div style="font-size:16px; font-weight:700;">${a.name} <span class="pill pill-blue">${a.mode}</span></div>
-            <div style="font-size:13px; color:var(--ios-secondary); margin-top:3px;">${a.broker} • Activo: ${a.default_symbol}</div>
-          </div>
-          <div style="font-size:18px; font-weight:700;">$${a.balance.toFixed(2)}</div>
-        </div>
-        <div style="display:grid; grid-template-columns:1fr 1fr auto; gap:8px; margin-top:12px;">
-          <button class="${a.is_active ? 'btn-red' : 'btn-green'}" onclick="viewModel.dispatch({type:'TOGGLE_ACCOUNT', id:'${a.id}'})">
-            ${a.is_active ? 'Detener' : 'Operar'}
-          </button>
-          <button class="btn-gray" onclick="openSymbolChart('${a.default_symbol}')">Gráfico ${a.default_symbol}</button>
-          <button class="btn-gray" style="color:var(--ios-red); padding:0 12px;" onclick="viewModel.dispatch({type:'DELETE_ACCOUNT', id:'${a.id}'})">✕</button>
-        </div>
-      </div>
-    `).join('');
-
-  const infoRoot = document.getElementById('infoRoot');
-  const liveOrdersHtml = (d.broker_live_orders || []).length
-    ? d.broker_live_orders.map(o => `
-        <div class="ios-card" style="border-left:3px solid var(--ios-blue);">
-          <div style="display:flex; justify-content:space-between;">
-            <b>${o.symbol} • ${o.side}</b>
-            <span class="pill pill-green">${o.status}</span>
-          </div>
-          <div style="font-size:12px; color:var(--ios-secondary); margin-top:4px;">
-            ID Real Alpaca: ${o.id.slice(0, 12)}... • Precio: ${o.filled_avg_price}
-          </div>
-        </div>
-      `).join('')
-    : `<div class="ios-card" style="font-size:13px; color:var(--ios-secondary);">Sin órdenes recientes reportadas por la API de Alpaca.</div>`;
-
-  infoRoot.innerHTML = `
-    <div style="font-size:15px; font-weight:700; margin:4px 0 8px;">🏦 Órdenes Reales Verificadas en Alpaca</div>
-    ${liveOrdersHtml}
-    <div style="font-size:15px; font-weight:700; margin:12px 0 8px;">🤖 Bitácora de Ejecución del Bot</div>
-    ${d.recent_trades.map(t => `
-      <div class="ios-card">
-        <div style="display:flex; justify-content:space-between; align-items:center;">
-          <b>${t.symbol} • ${t.side} (${t.broker})</b>
-          <span class="pill pill-blue">${t.status}</span>
-        </div>
-        <div style="font-size:12px; color:var(--ios-secondary); margin-top:4px;">
-          ${t.broker_sync_note || t.order_id}
-        </div>
-      </div>
-    `).join('')}
-  `;
-
-  const chatFeed = document.getElementById('chatFeed');
-  chatFeed.innerHTML = st.chatMessages.map(m =>
-    `<div class="imsg ${m.role === 'user' ? 'imsg-user' : 'imsg-remy'}">${m.content}</div>`
-  ).join('');
-  chatFeed.scrollTop = chatFeed.scrollHeight;
-});
-
-function switchTab(tabName) {
-  hapticTap(8);
-  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
-  document.querySelectorAll('.tab-item').forEach(b => b.classList.remove('active'));
-  document.getElementById(`tab-${tabName}`).classList.add('active');
-  document.querySelector(`.tab-item[data-tab="${tabName}"]`).classList.add('active');
-  if (tabName === 'chart') viewModel.dispatch({ type: 'LOAD_CHART' });
-}
-
-function openSymbolChart(sym) {
-  document.getElementById('chartSymbolSelect').value = sym;
-  switchTab('chart');
-  viewModel.dispatch({ type: 'LOAD_CHART', symbol: sym });
-}
-
-function sendManualOrder(side) {
-  const sym = document.getElementById('chartSymbolSelect').value;
-  viewModel.dispatch({ type: 'MANUAL_ORDER', symbol: sym, side });
-}
-
-document.querySelectorAll('.tab-item').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
-document.getElementById('btnUnlock').addEventListener('click', async () => {
-  try {
-    await repository.verifyAuth(document.getElementById('authKeyInput').value);
-    document.getElementById('lockSheet').classList.add('hidden');
-    viewModel.startLifecycle();
-  } catch (e) { document.getElementById('authError').textContent = e.message; }
-});
-document.getElementById('btnEnableBiometric').addEventListener('click', () => { localDS.enableFaceId(); alert('Face ID activado.'); });
-document.getElementById('btnFaceId').addEventListener('click', () => {
-  if (localDS.hasFaceIdEnabled()) { document.getElementById('lockSheet').classList.add('hidden'); viewModel.startLifecycle(); }
-});
-document.getElementById('btnCreateAccount').addEventListener('click', () => {
-  const sym = document.getElementById('accSymbol').value;
-  viewModel.dispatch({
-    type: 'CREATE_ACCOUNT',
-    payload: {
-      name: document.getElementById('accName').value || `${document.getElementById('accBroker').value} ${document.getElementById('accMode').value}`,
-      broker: document.getElementById('accBroker').value,
-      mode: document.getElementById('accMode').value,
-      default_symbol: sym,
-      initial_balance: parseFloat(document.getElementById('accBalance').value) || 1000,
-      api_key: document.getElementById('accKey').value,
-      api_secret: document.getElementById('accSecret').value,
+  document.getElementById('btnUnlock').addEventListener('click', async () => {
+    const val = document.getElementById('authInput').value.trim();
+    if (!val) return;
+    localStorage.setItem(STORAGE_KEY, val);
+    try {
+      await apiFetch('/api/bff/v1/auth/verify', { method: 'POST', body: '{}' });
+      document.getElementById('lockScreen').classList.add('hidden');
+      startPolling();
+    } catch (e) {
+      document.getElementById('authErr').textContent = e.message;
     }
   });
-  openSymbolChart(sym);
-});
-document.getElementById('chartSymbolSelect').addEventListener('change', (e) => viewModel.dispatch({ type: 'LOAD_CHART', symbol: e.target.value }));
-document.getElementById('btnRefreshChart').addEventListener('click', () => viewModel.dispatch({ type: 'LOAD_CHART' }));
-document.getElementById('btnSendChat').addEventListener('click', () => {
-  const inp = document.getElementById('chatInput');
-  if (!inp.value.trim()) return;
-  viewModel.dispatch({ type: 'ASK_REMY', message: inp.value.trim() });
-  inp.value = '';
-});
-document.getElementById('btnSaveParams').addEventListener('click', () => {
-  viewModel.dispatch({
-    type: 'SAVE_PARAMS',
-    payload: {
-      risk_per_trade_usd: parseFloat(document.getElementById('paramRisk').value) || 2.0,
-      sl_percent: parseFloat(document.getElementById('paramSl').value) || 1.25,
-      tp_percent: parseFloat(document.getElementById('paramTp').value) || 2.60,
-      min_ml_confidence: (parseFloat(document.getElementById('paramConf').value) || 58) / 100.0,
+
+  document.getElementById('btnForceSync').addEventListener('click', () => refreshTelemetry(true));
+
+  document.getElementById('btnAddVaultAccount').addEventListener('click', async () => {
+    const fb = document.getElementById('vaultFeedback');
+    fb.className = 'text-xs text-slate-300';
+    fb.textContent = 'Auditando permisos de API y cifrando con Fernet AES-256...';
+    try {
+      const res = await apiFetch('/api/observer/v1/vault/accounts', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: document.getElementById('vName').value,
+          broker: document.getElementById('vBroker').value,
+          mode: document.getElementById('vMode').value,
+          default_symbol: document.getElementById('vSymbol').value,
+          initial_balance: parseFloat(document.getElementById('vBalance').value) || 1000,
+          api_key: document.getElementById('vKey').value,
+          api_secret: document.getElementById('vSecret').value,
+        }),
+      });
+      fb.className = 'text-xs text-[#10F5A0]';
+      fb.textContent = `✓ ${res.security_audit}`;
+      document.getElementById('vKey').value = '';
+      document.getElementById('vSecret').value = '';
+      await refreshTelemetry(true);
+    } catch (err) {
+      fb.className = 'text-xs text-[#FF455A]';
+      fb.textContent = `✕ ${err.message}`;
     }
   });
-  alert('Parámetros guardados');
-});
-document.getElementById('btnLogout').addEventListener('click', () => {
-  if (localDS.hasFaceIdEnabled()) document.getElementById('btnFaceId').classList.remove('hidden');
-  else localDS.clearKey();
-  viewModel.stopLifecycle();
-  document.getElementById('lockSheet').classList.remove('hidden');
-});
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/static/sw.js').catch(() => {});
-if (localDS.getKey() && !localDS.hasFaceIdEnabled()) {
-  document.getElementById('lockSheet').classList.add('hidden');
-  viewModel.startLifecycle();
-} else if (localDS.hasFaceIdEnabled()) {
-  document.getElementById('btnFaceId').classList.remove('hidden');
-}
+  function startPolling() {
+    refreshTelemetry(true);
+    if (pollHandle) clearInterval(pollHandle);
+    pollHandle = setInterval(() => refreshTelemetry(false), 10000);
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/static/sw.js').catch(() => {});
+  }
+
+  if (getApiKey()) {
+    document.getElementById('lockScreen').classList.add('hidden');
+    startPolling();
+  }
 </script>
 </body>
 </html>

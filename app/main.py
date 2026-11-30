@@ -7,6 +7,8 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.adapters.http.bff_router import build_bff_router
+from app.monitoring.daily_tracker import DailyAccountTracker
+from app.monitoring.server_ui import build_observer_ui_router
 from app.application.use_cases import (
     AskRemyCopilotUseCase,
     ControlBotUseCase,
@@ -126,6 +128,18 @@ def create_application() -> FastAPI:
             neural_engine=neural_engine,
             state_repo=state_repo,
             idem_chat_store=idem_chat_store,
+        )
+    )
+    daily_tracker = DailyAccountTracker(account_repo=account_repo, trade_repo=trade_repo, broker_gateway=broker_gateway)
+    scheduler.add_job(daily_tracker.rollover_daily_snapshots, "cron", hour=0, minute=0, timezone="UTC", id="daily_00utc_reset", replace_existing=True)
+    application.include_router(
+        build_observer_ui_router(
+            account_repo=account_repo,
+            trade_repo=trade_repo,
+            state_repo=state_repo,
+            broker_gateway=broker_gateway,
+            daily_tracker=daily_tracker,
+            encrypt_fn=cipher.encrypt,
         )
     )
     application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")

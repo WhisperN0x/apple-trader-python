@@ -1,16 +1,15 @@
 {
-  "name": "Apple Trader • iPhone 16e",
-  "short_name": "AppleTrader",
+  "name": "Apple Trader • Multi-Broker Quant",
+  "short_name": "Apple Trader",
   "start_url": "/",
   "display": "standalone",
-  "orientation": "portrait",
-  "background_color": "#000000",
-  "theme_color": "#000000",
+  "background_color": "#090B0E",
+  "theme_color": "#10B981",
   "icons": [
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='42' fill='%230C1220'/%3E%3Ctext x='90' y='118' font-size='92' text-anchor='middle'%3E%F0%9F%8D%8F%3C/text%3E%3C/svg%3E",
-      "sizes": "180x180",
-      "type": "image/svg+xml"
+      "src": "https://cdn-icons-png.flaticon.com/512/2534/2534204.png",
+      "sizes": "512x512",
+      "type": "image/png"
     }
   ]
 }

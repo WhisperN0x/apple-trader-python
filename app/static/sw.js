@@ -1,9 +1,6 @@
-const CACHE_NAME = 'apple-trader-iphone16e-v10-1';
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE_NAME).then((c) => c.addAll(['/', '/static/manifest.json'])));
-  self.skipWaiting();
-});
-self.addEventListener('fetch', (e) => {
-  if (e.request.url.includes('/api/')) return;
+self.addEventListener("install", (e) => { self.skipWaiting(); });
+self.addEventListener("activate", (e) => { e.waitUntil(clients.claim()); });
+self.addEventListener("fetch", (e) => {
+  if (e.request.url.includes("/api/")) return;
   e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
 });

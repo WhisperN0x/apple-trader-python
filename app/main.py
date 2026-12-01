@@ -6,19 +6,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.adapters.http.bff_router import build_bff_router
-from app.monitoring.daily_tracker import DailyAccountTracker
-from app.monitoring.server_ui import build_observer_ui_router
-from app.application.use_cases import (
-    AskRemyCopilotUseCase,
-    ControlBotUseCase,
-    ExecuteAutonomousTradingCycleUseCase,
-    ExecuteManualOrderUseCase,
-    GetDashboardOverviewUseCase,
-    ManageAccountsUseCase,
-)
+from app.adapters.http.api_router import create_api_router
+from app.application.trading_service import TradingApplicationService
 from app.infrastructure.brokers.multi_broker_gateway import MultiBrokerGateway
-from app.infrastructure.config import settings
+from app.infrastructure.config.settings import settings
 from app.infrastructure.ml.hybrid_neural_engine import HybridNeuralEngine
 from app.infrastructure.notifications.outbox_dispatcher import TransactionalOutboxDispatcher
 from app.infrastructure.notifications.remy_gemini_advisor import RemyGeminiAdvisor
@@ -34,130 +25,79 @@ from app.infrastructure.security.fernet_cipher import FernetCredentialCipher
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
-def create_application() -> FastAPI:
+def create_app() -> FastAPI:
     conn_manager = MongoConnectionManager(settings.MONGO_URI, settings.MONGO_DB_NAME)
     cipher = FernetCredentialCipher(settings.API_SECRET_KEY)
 
-    account_repo = MongoAccountRepository(conn_manager)
-    trade_repo = MongoTradeRepository(conn_manager)
-    state_repo = MongoBotStateRepository(
-        conn_manager,
-        default_sl=settings.DEFAULT_SL_PERCENT,
-        default_tp=settings.DEFAULT_TP_PERCENT,
-    )
-    idem_chat_store = IdempotencyAndChatStore(conn_manager)
+    accounts_repo = MongoAccountRepository(conn_manager)
+    trades_repo = MongoTradeRepository(conn_manager)
+    state_repo = MongoBotStateRepository(conn_manager, settings.DEFAULT_SL_PERCENT, settings.DEFAULT_TP_PERCENT)
+    idempotency_store = IdempotencyAndChatStore(conn_manager)
 
     broker_gateway = MultiBrokerGateway(cipher)
-    neural_engine = HybridNeuralEngine()
+    ml_engine = HybridNeuralEngine()
     outbox = TransactionalOutboxDispatcher(
         conn_manager,
-        tg_token=settings.TELEGRAM_BOT_TOKEN,
-        tg_chat=settings.TELEGRAM_CHAT_ID,
-        discord_url=settings.DISCORD_WEBHOOK_URL,
+        settings.TELEGRAM_BOT_TOKEN,
+        settings.TELEGRAM_CHAT_ID,
+        settings.DISCORD_WEBHOOK_URL,
     )
-    advisor = RemyGeminiAdvisor(settings.GEMINI_API_KEY, settings.GEMINI_MODEL)
+    remy_advisor = RemyGeminiAdvisor(settings.GEMINI_API_KEY, settings.GEMINI_MODEL)
 
-    cycle_uc = ExecuteAutonomousTradingCycleUseCase(
-        account_repo=account_repo,
-        trade_repo=trade_repo,
+    trading_service = TradingApplicationService(
+        accounts_repo=accounts_repo,
+        trades_repo=trades_repo,
         state_repo=state_repo,
+        idempotency_store=idempotency_store,
         broker_gateway=broker_gateway,
-        neural_engine=neural_engine,
+        ml_engine=ml_engine,
         outbox=outbox,
-    )
-    manual_order_uc = ExecuteManualOrderUseCase(
-        account_repo=account_repo,
-        trade_repo=trade_repo,
-        state_repo=state_repo,
-        broker_gateway=broker_gateway,
-        outbox=outbox,
-    )
-    overview_uc = GetDashboardOverviewUseCase(
-        account_repo=account_repo,
-        trade_repo=trade_repo,
-        state_repo=state_repo,
-        broker_gateway=broker_gateway,
-        neural_engine=neural_engine,
-    )
-    accounts_uc = ManageAccountsUseCase(
-        account_repo=account_repo,
-        state_repo=state_repo,
-        outbox=outbox,
-        encrypt_fn=cipher.encrypt,
-        auto_start_default=settings.AUTO_START_ON_ACCOUNT_SAVE,
-    )
-    bot_uc = ControlBotUseCase(account_repo=account_repo, state_repo=state_repo, cycle_use_case=cycle_uc)
-    remy_uc = AskRemyCopilotUseCase(
-        account_repo=account_repo,
-        trade_repo=trade_repo,
-        state_repo=state_repo,
-        broker_gateway=broker_gateway,
-        neural_engine=neural_engine,
-        advisor=advisor,
-        chat_store=idem_chat_store,
+        remy_advisor=remy_advisor,
+        cipher=cipher,
     )
 
-    scheduler = AsyncIOScheduler()
+    scheduler = AsyncIOScheduler(timezone="UTC")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         await conn_manager.connect()
-        scheduler.add_job(cycle_uc.execute, "interval", seconds=15, id="autonomous_cycle", replace_existing=True)
+        await state_repo.get_state()
+        scheduler.add_job(trading_service.run_autonomous_cycle, "interval", seconds=15, id="smc_cycle", replace_existing=True)
         scheduler.add_job(outbox.flush_pending_events, "interval", seconds=5, id="outbox_worker", replace_existing=True)
         scheduler.start()
         yield
         scheduler.shutdown(wait=False)
 
-    application = FastAPI(title=settings.APP_NAME, version=settings.VERSION, lifespan=lifespan)
-    application.add_middleware(
+    app = FastAPI(
+        title=settings.APP_NAME,
+        version=settings.VERSION,
+        lifespan=lifespan,
+    )
+    app.add_middleware(
         CORSMiddleware,
         allow_origins=["*"],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    app.include_router(create_api_router(trading_service))
 
-    application.include_router(
-        build_bff_router(
-            overview_uc=overview_uc,
-            accounts_uc=accounts_uc,
-            bot_uc=bot_uc,
-            manual_order_uc=manual_order_uc,
-            remy_uc=remy_uc,
-            broker_gateway=broker_gateway,
-            neural_engine=neural_engine,
-            state_repo=state_repo,
-            idem_chat_store=idem_chat_store,
-        )
-    )
-    daily_tracker = DailyAccountTracker(account_repo=account_repo, trade_repo=trade_repo, broker_gateway=broker_gateway)
-    scheduler.add_job(daily_tracker.rollover_daily_snapshots, "cron", hour=0, minute=0, timezone="UTC", id="daily_00utc_reset", replace_existing=True)
-    application.include_router(
-        build_observer_ui_router(
-            account_repo=account_repo,
-            trade_repo=trade_repo,
-            state_repo=state_repo,
-            broker_gateway=broker_gateway,
-            daily_tracker=daily_tracker,
-            encrypt_fn=cipher.encrypt,
-        )
-    )
-    application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+    if STATIC_DIR.exists():
+        app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
-    @application.get("/")
-    async def iphone_16e_app():
-        return FileResponse(str(STATIC_DIR / "index.html"))
+    @app.get("/")
+    async def serve_pwa():
+        return FileResponse(STATIC_DIR / "index.html")
 
-    @application.get("/health")
-    async def health():
-        return {
-            "status": "ok",
-            "version": settings.VERSION,
-            "alpaca_real_orders": True,
-            "mongo_connected": conn_manager.db is not None,
-        }
+    @app.get("/manifest.json")
+    async def serve_manifest():
+        return FileResponse(STATIC_DIR / "manifest.json", media_type="application/manifest+json")
 
-    return application
+    @app.get("/sw.js")
+    async def serve_sw():
+        return FileResponse(STATIC_DIR / "sw.js", media_type="application/javascript")
+
+    return app
 
 
-app = create_application()
+app = create_app()

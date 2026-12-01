@@ -24,5 +24,19 @@ services:
         sync: false
       - key: DISCORD_WEBHOOK_URL
         sync: false
+      - key: DERIV_APP_ID
+        value: "1089"
+      - key: DERIV_FIXED_STAKE_USD
+        value: "10.0"
+      - key: EQUITY_RISK_PCT
+        value: "2.0"
+      - key: MAX_DAILY_LOSS_PCT
+        value: "4.0"
+      - key: DEFAULT_SL_PERCENT
+        value: "1.5"
+      - key: DEFAULT_TP_PERCENT
+        value: "3.0"
+      - key: ML_RETRAIN_INTERVAL_MINUTES
+        value: "30"
       - key: AUTO_START_ON_ACCOUNT_SAVE
         value: "true"

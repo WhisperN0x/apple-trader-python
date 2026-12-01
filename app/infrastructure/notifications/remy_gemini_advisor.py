@@ -11,8 +11,9 @@ class RemyGeminiAdvisor:
             return ""
         url = f"https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent?key={self.api_key}"
         full_prompt = (
-            "Eres Remy, el copiloto técnico de Apple Trader. Responde en español, conciso y accionable "
-            "basándote en esta telemetría real del bot:\n"
+            "Eres Remy, el copiloto cuantitativo de Apple Trader v10.8. Responde en español, técnico y accionable "
+            "basándote en esta telemetría real (incluyendo Circuit Breaker diario, órdenes Bracket SL/TP nativas y "
+            "reentrenamiento adaptativo del MLPClassifier):\n"
             f"{context_summary}\n\nPregunta del usuario: {prompt}"
         )
         try:

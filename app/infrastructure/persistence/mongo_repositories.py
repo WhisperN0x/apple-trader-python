@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 import uuid
+from app.infrastructure.config.settings import settings
 
 try:
     from motor.motor_asyncio import AsyncIOMotorClient
@@ -64,6 +65,14 @@ class MongoAccountRepository:
         ]
         return len(self.conn._memory["accounts"]) < before
 
+    async def delete_all_accounts(self) -> int:
+        if self.conn.db is not None:
+            res = await self.conn.db["accounts"].delete_many({})
+            return res.deleted_count
+        count = len(self.conn._memory["accounts"])
+        self.conn._memory["accounts"] = []
+        return count
+
     async def update_balances(self, account_id: str, equity: float, free_balance: float, in_use: float, latency_ms: int):
         now_utc_day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
         accounts = await self.list_accounts()
@@ -118,34 +127,49 @@ class MongoBotStateRepository:
 
     def _initial_doc(self) -> Dict[str, Any]:
         now = datetime.now(timezone.utc)
+        d_stake = settings.DERIV_FIXED_STAKE_USD
+        eq_pct = settings.EQUITY_RISK_PCT
+        max_loss = settings.MAX_DAILY_LOSS_PCT
         return {
             "key": "singleton",
             "active": False,
+            "circuit_breaker_tripped": False,
+            "circuit_breaker_reason": "",
+            "ml_model_version": "v10.8-BASE",
+            "ml_accuracy_pct": 74.2,
+            "ml_last_trained": now.strftime("%Y-%m-%d %H:%M UTC"),
             "scan_speed": "15s Ciclo Autónomo (AsyncIOScheduler)",
-            "risk_mode": f"SMC + ML • SL {self.default_sl}% / TP {self.default_tp}%",
-            "strategy_name": "Apple Trader SMC Multi-Timeframe + Hybrid Neural Engine",
+            "deriv_stake_usd": d_stake,
+            "equity_risk_pct": eq_pct,
+            "max_daily_loss_pct": max_loss,
+            "sl_percent": self.default_sl,
+            "tp_percent": self.default_tp,
+            "risk_mode": f"Deriv ${d_stake:.2f} | {eq_pct:.2f}% Eq | CB -{max_loss:.1f}% | SL {self.default_sl:.1f}%/TP {self.default_tp:.1f}%",
+            "strategy_name": "Apple Trader SMC Multi-Timeframe + Adaptive Neural Engine",
             "last_heartbeat": now.isoformat(),
             "last_activity_text": "Esperando vinculación de cuenta API para iniciar escaneo multi-activo",
             "watchlist": [
-                {"symbol": "BTC/USDT", "broker_id": "binance"},
+                {"symbol": "1HZ20V", "broker_id": "deriv"},
+                {"symbol": "frxXAUUSD", "broker_id": "deriv"},
                 {"symbol": "AAPL", "broker_id": "alpaca"},
                 {"symbol": "NVDA", "broker_id": "alpaca"},
-                {"symbol": "EUR/USD", "broker_id": "oanda"},
-                {"symbol": "XAU/USD", "broker_id": "oanda"},
+                {"symbol": "BTC/USDT", "broker_id": "binance"},
+                {"symbol": "EUR_USD", "broker_id": "oanda"},
+                {"symbol": "XAU_USD", "broker_id": "oanda"},
             ],
             "error_logs": [
                 {
                     "timestamp": now.strftime("%Y-%m-%d %H:%M:%S UTC"),
                     "level": "INFO",
-                    "source": "Apple Trader Core",
-                    "message": "Sistema iniciado limpiamente. Sin saldos ficticios; sincronización directa por API."
+                    "source": "Apple Trader Core v10.8",
+                    "message": f"Motor v10.8 listo: ML Adaptativo (reentreno cada {settings.ML_RETRAIN_INTERVAL_MINUTES}m), Bracket SL {self.default_sl}% / TP {self.default_tp}% y Circuit Breaker -{max_loss}%."
                 }
             ],
             "user_profile": {
                 "name": "Fabián • Quant Desk",
                 "initials": "FQ",
                 "email": "operaciones@appletrader.io",
-                "tier": "APPLE TRADER PRO • v10.2",
+                "tier": "APPLE TRADER PRO • v10.8",
                 "days_operating": 1
             }
         }

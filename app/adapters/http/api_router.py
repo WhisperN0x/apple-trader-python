@@ -14,14 +14,22 @@ class ToggleBotRequest(BaseModel):
     active: bool
 
 
+class RiskProfileRequest(BaseModel):
+    deriv_stake_usd: float = Field(default=10.0, ge=1.0, le=250.0)
+    equity_risk_pct: float = Field(default=2.0, ge=0.25, le=15.0)
+    max_daily_loss_pct: float = Field(default=4.0, ge=0.5, le=25.0)
+    sl_percent: float = Field(default=1.5, ge=0.2, le=15.0)
+    tp_percent: float = Field(default=3.0, ge=0.4, le=30.0)
+
+
 class WatchlistRequest(BaseModel):
     symbol: str
-    broker_id: str = "binance"
+    broker_id: str = "alpaca"
 
 
 class CopilotChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=2000)
-    active_symbol: str = "BTC/USDT"
+    active_symbol: str = "AAPL"
 
 
 def create_api_router(trading_service) -> APIRouter:
@@ -29,11 +37,27 @@ def create_api_router(trading_service) -> APIRouter:
 
     @router.get("/health")
     async def health_check():
-        return {"status": "ok", "service": "Apple Trader Unified Multi-Broker Engine", "version": "10.2.0"}
+        return {"status": "ok", "service": "Apple Trader Unified Multi-Broker Engine", "version": "10.8.0"}
 
     @router.get("/dashboard/state")
     async def get_dashboard_state():
         return await trading_service.get_full_dashboard_state()
+
+    @router.post("/ml/retrain")
+    async def retrain_ml_model():
+        stats = await trading_service.retrain_neural_model_now()
+        return {"status": "retrained", "ml_telemetry": stats}
+
+    @router.post("/risk/profile")
+    async def update_risk_profile(payload: RiskProfileRequest):
+        bot_state = await trading_service.update_risk_profile(
+            deriv_stake_usd=payload.deriv_stake_usd,
+            equity_risk_pct=payload.equity_risk_pct,
+            max_daily_loss_pct=payload.max_daily_loss_pct,
+            sl_percent=payload.sl_percent,
+            tp_percent=payload.tp_percent
+        )
+        return {"status": "ok", "bot": bot_state}
 
     @router.post("/accounts/connect")
     async def connect_broker_account(payload: ConnectAccountRequest):
@@ -42,6 +66,11 @@ def create_api_router(trading_service) -> APIRouter:
             return {"status": "connected", "account": account}
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
+
+    @router.delete("/accounts/all")
+    async def disconnect_all_accounts():
+        count = await trading_service.clear_all_accounts()
+        return {"status": "cleared", "deleted_count": count}
 
     @router.delete("/accounts/{account_id}")
     async def disconnect_broker_account(account_id: str):
@@ -69,7 +98,7 @@ def create_api_router(trading_service) -> APIRouter:
         return {"assets": assets}
 
     @router.get("/market/candles")
-    async def get_market_candles(symbol: str = "BTC/USDT", timeframe: str = "15m"):
+    async def get_market_candles(symbol: str = "AAPL", timeframe: str = "15m"):
         trades = await trading_service.trades.list_trades(limit=40)
         return trading_service.broker.get_candles_and_markers(symbol=symbol, timeframe=timeframe, trades=trades)
 
@@ -85,7 +114,7 @@ def create_api_router(trading_service) -> APIRouter:
     @router.post("/webhooks/tradingview")
     async def tradingview_webhook(request: Request):
         body: Dict[str, Any] = await request.json()
-        symbol = str(body.get("symbol", body.get("ticker", "BTC/USDT"))).upper()
+        symbol = str(body.get("symbol", body.get("ticker", "AAPL"))).upper()
         action = str(body.get("action", body.get("side", "BUY"))).upper()
         await trading_service.outbox.enqueue("Alerta TradingView Recibida", f"Activo: {symbol} | Acción: {action}")
         return {"status": "received", "symbol": symbol, "action": action}

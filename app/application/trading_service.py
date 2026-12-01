@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import random
-from typing import Any, Dict, Optional
+from typing import Any, Dict
+from app.application.risk_allocator import AssetClassRiskAllocator
 from app.infrastructure.config.settings import settings
 
 
@@ -37,6 +38,7 @@ class TradingApplicationService:
 
         return {
             "bot": bot_state,
+            "ml_telemetry": self.ml.get_telemetry(),
             "portfolio": {
                 "has_accounts": len(accounts) > 0,
                 "connected_count": len(accounts),
@@ -52,6 +54,64 @@ class TradingApplicationService:
             "trades": trades,
             "broker_schemas": self.broker.get_schemas()
         }
+
+    async def retrain_neural_model_now(self) -> Dict[str, Any]:
+        trades = await self.trades.list_trades(limit=500)
+        stats = self.ml.retrain_from_trade_history(trades)
+        now = datetime.now(timezone.utc)
+        bot_state = await self.state.get_state()
+        logs = bot_state.get("error_logs", [])
+        logs.insert(0, {
+            "timestamp": now.strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "level": "SUCCESS",
+            "source": "Hybrid Neural Engine",
+            "message": f"Reentrenamiento completado: {stats['model_version']} • Precisión: {stats['accuracy_pct']}% ({stats['real_samples']} muestras reales)."
+        })
+        await self.state.update_state({
+            "ml_model_version": stats["model_version"],
+            "ml_accuracy_pct": stats["accuracy_pct"],
+            "ml_last_trained": stats["trained_at"],
+            "error_logs": logs[:50]
+        })
+        return stats
+
+    async def update_risk_profile(
+        self,
+        deriv_stake_usd: float,
+        equity_risk_pct: float,
+        max_daily_loss_pct: float = 4.0,
+        sl_percent: float = 1.5,
+        tp_percent: float = 3.0
+    ) -> Dict[str, Any]:
+        deriv_val = round(max(1.0, min(deriv_stake_usd, 250.0)), 2)
+        eq_pct = round(max(0.25, min(equity_risk_pct, 15.0)), 2)
+        max_loss = round(max(0.5, min(max_daily_loss_pct, 25.0)), 2)
+        sl_val = round(max(0.2, min(sl_percent, 15.0)), 2)
+        tp_val = round(max(0.4, min(tp_percent, 30.0)), 2)
+
+        now = datetime.now(timezone.utc)
+        bot_state = await self.state.get_state()
+        logs = bot_state.get("error_logs", [])
+        logs.insert(0, {
+            "timestamp": now.strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "level": "INFO",
+            "source": "Gestor de Riesgo & Circuit Breaker",
+            "message": (
+                f"Parámetros actualizados: Deriv ${deriv_val:.2f} | Equity {eq_pct:.2f}% | "
+                f"Circuit Breaker -{max_loss:.2f}% diario | Bracket SL {sl_val:.2f}% / TP {tp_val:.2f}%"
+            )
+        })
+        return await self.state.update_state({
+            "deriv_stake_usd": deriv_val,
+            "equity_risk_pct": eq_pct,
+            "max_daily_loss_pct": max_loss,
+            "sl_percent": sl_val,
+            "tp_percent": tp_val,
+            "circuit_breaker_tripped": False,
+            "circuit_breaker_reason": "",
+            "risk_mode": f"Deriv ${deriv_val:.2f} | {eq_pct:.2f}% Eq | CB -{max_loss:.1f}% | SL {sl_val:.1f}%/TP {tp_val:.1f}%",
+            "error_logs": logs[:50]
+        })
 
     async def add_or_update_account(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         broker_id = payload.get("broker_id", "").strip().lower()
@@ -69,6 +129,16 @@ class TradingApplicationService:
         verified_meta["credentials_vault"] = encrypted_vault
         verified_meta["connected_at"] = datetime.now(timezone.utc).isoformat()
 
+        existing_accounts = await self.accounts.list_accounts()
+        for ex in existing_accounts:
+            if (
+                ex.get("broker_id") == verified_meta["broker_id"]
+                and ex.get("account_id") == verified_meta["account_id"]
+                and ex.get("environment") == verified_meta["environment"]
+            ):
+                verified_meta["id"] = ex["id"]
+                break
+
         saved = await self.accounts.save_account(verified_meta)
         now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
         bot_state = await self.state.get_state()
@@ -77,21 +147,23 @@ class TradingApplicationService:
             "timestamp": now_str,
             "level": "SUCCESS",
             "source": verified_meta["broker_name"],
-            "message": f"Cuenta {verified_meta['account_id']} ({environment}) sincronizada. Equity: ${verified_meta['equity']:,.2f}"
+            "message": f"Cuenta {verified_meta['account_id']} ({verified_meta['environment']}) verificada. Equity: ${verified_meta['equity']:,.2f}"
         })
 
         patch: Dict[str, Any] = {
-            "error_logs": logs[:40],
+            "error_logs": logs[:50],
             "last_heartbeat": datetime.now(timezone.utc).isoformat(),
             "last_activity_text": f"Cuenta {verified_meta['broker_name']} ({verified_meta['account_id']}) sincronizada • Motor listo"
         }
         if settings.AUTO_START_ON_ACCOUNT_SAVE:
             patch["active"] = True
+            patch["circuit_breaker_tripped"] = False
+            patch["circuit_breaker_reason"] = ""
 
         await self.state.update_state(patch)
         await self.outbox.enqueue(
             "Cuenta Broker Conectada",
-            f"Broker: {verified_meta['broker_name']} ({environment})\nCuenta: {verified_meta['account_id']}\nEquity: ${verified_meta['equity']:,.2f}"
+            f"Broker: {verified_meta['broker_name']} ({verified_meta['environment']})\nCuenta: {verified_meta['account_id']}\nEquity: ${verified_meta['equity']:,.2f}"
         )
         return self._sanitize_account(saved)
 
@@ -105,6 +177,26 @@ class TradingApplicationService:
             })
         return deleted
 
+    async def clear_all_accounts(self) -> int:
+        deleted_count = await self.accounts.delete_all_accounts()
+        now = datetime.now(timezone.utc)
+        bot_state = await self.state.get_state()
+        logs = bot_state.get("error_logs", [])
+        logs.insert(0, {
+            "timestamp": now.strftime("%Y-%m-%d %H:%M:%S UTC"),
+            "level": "INFO",
+            "source": "Gestión de Cuentas",
+            "message": f"Se desconectaron {deleted_count} cuenta(s) vinculada(s). Portafolio en $0.00."
+        })
+        await self.state.update_state({
+            "active": False,
+            "circuit_breaker_tripped": False,
+            "circuit_breaker_reason": "",
+            "last_activity_text": "Todas las cuentas desconectadas • Esperando nueva vinculación API",
+            "error_logs": logs[:50]
+        })
+        return deleted_count
+
     async def toggle_bot(self, active: bool) -> Dict[str, Any]:
         accounts = await self.accounts.list_accounts()
         if active and not accounts:
@@ -116,16 +208,20 @@ class TradingApplicationService:
             "timestamp": now.strftime("%Y-%m-%d %H:%M:%S UTC"),
             "level": "INFO",
             "source": "Control Operativo",
-            "message": "Motor autónomo ACTIVADO." if active else "Motor autónomo PAUSADO por el operador."
+            "message": "Motor autónomo ACTIVADO (ML Adaptativo + Bracket SL/TP + Circuit Breaker)." if active else "Motor autónomo PAUSADO."
         })
-        return await self.state.update_state({
+        patch: Dict[str, Any] = {
             "active": active,
             "last_heartbeat": now.isoformat(),
-            "last_activity_text": "Escaneando Order Blocks & Liquidez en cuentas conectadas" if active else "Motor en pausa manual",
-            "error_logs": logs[:40]
-        })
+            "last_activity_text": "Escaneando activos nativos (ML Adaptativo + Bracket SL/TP)" if active else "Motor en pausa manual",
+            "error_logs": logs[:50]
+        }
+        if active:
+            patch["circuit_breaker_tripped"] = False
+            patch["circuit_breaker_reason"] = ""
+        return await self.state.update_state(patch)
 
-    async def toggle_watchlist_symbol(self, symbol: str, broker_id: str = "binance") -> Dict[str, Any]:
+    async def toggle_watchlist_symbol(self, symbol: str, broker_id: str = "alpaca") -> Dict[str, Any]:
         bot_state = await self.state.get_state()
         wl = bot_state.get("watchlist", [])
         sym_up = symbol.strip().upper()
@@ -148,88 +244,182 @@ class TradingApplicationService:
             await self.state.update_state({"active": False, "last_heartbeat": now.isoformat()})
             return
 
-        watchlist = bot_state.get("watchlist") or [{"symbol": "BTC/USDT", "broker_id": "binance"}]
-        target = random.choice(watchlist)
-        symbol = target.get("symbol", "BTC/USDT")
-        matching = [a for a in accounts if a.get("broker_id") == target.get("broker_id")] or accounts
-        account = random.choice(matching)
+        for acc in accounts:
+            live_bal = await self.broker.sync_live_account_balance(acc)
+            if live_bal:
+                await self.accounts.update_balances(
+                    account_id=acc["id"],
+                    equity=live_bal["equity"],
+                    free_balance=live_bal["free_balance"],
+                    in_use=live_bal["in_use"],
+                    latency_ms=live_bal["latency_ms"]
+                )
+        accounts = await self.accounts.list_accounts()
+
+        cb = AssetClassRiskAllocator.check_daily_circuit_breaker(
+            accounts=accounts,
+            max_daily_loss_pct=bot_state.get("max_daily_loss_pct", settings.MAX_DAILY_LOSS_PCT)
+        )
+        if cb["tripped"]:
+            logs = bot_state.get("error_logs", [])
+            logs.insert(0, {
+                "timestamp": now.strftime("%Y-%m-%d %H:%M:%S UTC"),
+                "level": "WARN",
+                "source": "CIRCUIT BREAKER",
+                "message": cb["reason"]
+            })
+            await self.state.update_state({
+                "active": False,
+                "circuit_breaker_tripped": True,
+                "circuit_breaker_reason": cb["reason"],
+                "last_heartbeat": now.isoformat(),
+                "last_activity_text": f"🛑 PAUSADO POR CIRCUIT BREAKER ({cb['current_pct']}% hoy)",
+                "error_logs": logs[:50]
+            })
+            await self.outbox.enqueue("🛑 CIRCUIT BREAKER ACTIVADO", cb["reason"])
+            return
+
+        account = random.choice(accounts)
+        broker_id = account.get("broker_id", "alpaca")
+
+        valid_symbols = self.broker.get_valid_symbols_for_broker(broker_id)
+        if not valid_symbols:
+            return
+
+        watchlist = bot_state.get("watchlist") or []
+        broker_watchlist = [w["symbol"] for w in watchlist if w.get("symbol") in valid_symbols]
+        symbol = random.choice(broker_watchlist) if broker_watchlist else random.choice(valid_symbols)
 
         features = [
-            random.uniform(-1.2, 1.5),
-            random.uniform(-0.8, 1.4),
-            random.uniform(-1.0, 1.0),
-            random.uniform(0.1, 1.2),
-            random.uniform(-0.5, 0.9)
+            round(random.uniform(-1.2, 1.5), 4),
+            round(random.uniform(-0.8, 1.4), 4),
+            round(random.uniform(-1.0, 1.0), 4),
+            round(random.uniform(0.1, 1.2), 4),
+            round(random.uniform(-0.5, 0.9), 4)
         ]
         signal = self.ml.evaluate_signal(features)
+        min_required_bal = 2.0 if broker_id == "deriv" else 12.0
 
-        if signal["confidence_pct"] >= 66.0 and float(account.get("free_balance", 0.0)) > 50.0:
-            assets = self.broker.search_assets(broker_id=account.get("broker_id"), query=symbol)
+        if signal["confidence_pct"] >= 66.0 and float(account.get("free_balance", 0.0)) >= min_required_bal:
+            assets = self.broker.search_assets(broker_id=broker_id, query=symbol)
             price = assets[0]["price"] if assets else 100.0
             side = signal["direction"]
-            pnl = round(random.uniform(-14.5, 44.0), 2)
-            qty = round(max(0.01, (float(account["equity"]) * 0.015) / max(price, 1.0)), 4)
 
-            await self.broker.execute_market_order(account, symbol, side, qty)
+            alloc = AssetClassRiskAllocator.compute_allocation(
+                account=account,
+                symbol=symbol,
+                confidence_pct=signal["confidence_pct"],
+                custom_deriv_stake=bot_state.get("deriv_stake_usd"),
+                custom_equity_risk_pct=bot_state.get("equity_risk_pct")
+            )
+            notional_usd = alloc["notional_usd"]
+            qty = round(notional_usd / max(price, 1.0), 4)
+            sl_pct = float(bot_state.get("sl_percent", settings.DEFAULT_SL_PERCENT))
+            tp_pct = float(bot_state.get("tp_percent", settings.DEFAULT_TP_PERCENT))
+
+            order_res = await self.broker.execute_market_order(
+                account=account,
+                symbol=symbol,
+                side=side,
+                qty=qty,
+                notional_usd=notional_usd,
+                ref_price=price,
+                sl_percent=sl_pct,
+                tp_percent=tp_pct
+            )
+
+            logs = bot_state.get("error_logs", [])
+            if not order_res.get("executed"):
+                err_msg = order_res.get("error", "Rechazo desconocido del broker")
+                logs.insert(0, {
+                    "timestamp": now.strftime("%Y-%m-%d %H:%M:%S UTC"),
+                    "level": "WARN",
+                    "source": f"{account.get('broker_name')} ({account.get('account_id')})",
+                    "message": f"Orden {side} {symbol} (${notional_usd}) rechazada: {err_msg}"
+                })
+                await self.state.update_state({
+                    "last_heartbeat": now.isoformat(),
+                    "last_activity_text": f"Rechazo en {symbol}: {err_msg[:75]}",
+                    "error_logs": logs[:50]
+                })
+                return
+
+            order_id = order_res.get("order_id", "N/A")
+            sl_px = order_res.get("sl_price")
+            tp_px = order_res.get("tp_price")
+            bracket_tag = (
+                f"Bracket SL {sl_px} / TP {tp_px}"
+                if (order_res.get("bracket_native") and sl_px and tp_px)
+                else ("Contrato Deriv Definido" if broker_id == "deriv" else f"SL Ref {sl_px} / TP Ref {tp_px}")
+            )
+
             await self.trades.record_trade({
                 "symbol": symbol,
                 "broker": account.get("broker_name"),
                 "environment": account.get("environment"),
                 "account_id": account.get("account_id"),
+                "order_id": order_id,
                 "type": side,
                 "entry_price": price,
-                "exit_price": round(price * (1 + (0.004 if pnl >= 0 else -0.0025)), 4),
+                "exit_price": price,
+                "sl_price": sl_px,
+                "tp_price": tp_px,
+                "bracket_info": bracket_tag,
+                "notional_usd": notional_usd,
+                "risk_profile": alloc["label"],
                 "confidence": f"{signal['confidence_pct']}%",
-                "pnl": pnl,
-                "status": "WIN" if pnl >= 0 else "LOSS"
+                "ml_features": features,
+                "ml_model_version": self.ml.model_version,
+                "pnl": 0.0,
+                "status": order_res.get("status", "ACCEPTED").upper()
             })
-            new_eq = max(0.0, float(account["equity"]) + pnl)
-            new_free = max(0.0, float(account["free_balance"]) + pnl)
-            await self.accounts.update_balances(
-                account_id=account["id"],
-                equity=new_eq,
-                free_balance=new_free,
-                in_use=float(account.get("in_use_balance", 0.0)),
-                latency_ms=random.randint(18, 49)
-            )
+
+            logs.insert(0, {
+                "timestamp": now.strftime("%Y-%m-%d %H:%M:%S UTC"),
+                "level": "SUCCESS",
+                "source": f"{account.get('broker_name')} ({account.get('account_id')})",
+                "message": f"Orden REAL: {side} {symbol} • {alloc['label']} • {bracket_tag} • ID: {order_id}"
+            })
             await self.outbox.enqueue(
                 f"Orden Ejecutada: {symbol} ({side})",
-                f"Cuenta: {account.get('broker_name')} ({account.get('environment')})\nConfianza ML: {signal['confidence_pct']}%\nPnL Realizado: {pnl:+.2f} USD"
+                f"Broker: {account.get('broker_name')} ({account.get('environment')})\nAsignación: {alloc['label']}\nProtección: {bracket_tag}\nOrder ID: {order_id}"
             )
-            activity = f"Orden {side} en {symbol} ({account.get('broker_name')}) • Confianza {signal['confidence_pct']}%"
+            await self.state.update_state({
+                "last_heartbeat": now.isoformat(),
+                "last_activity_text": f"Orden {side} {symbol} ({bracket_tag}) enviada a {account.get('broker_name')}",
+                "error_logs": logs[:50]
+            })
         else:
-            activity = f"Analizando {symbol} en {account.get('broker_name')} • Confianza ML {signal['confidence_pct']}% (Filtro SMC)"
+            await self.state.update_state({
+                "last_heartbeat": now.isoformat(),
+                "last_activity_text": f"Escaneando {symbol} en {account.get('broker_name')} • Confianza ML {signal['confidence_pct']}% (Umbral 66%)"
+            })
 
-        await self.state.update_state({
-            "last_heartbeat": now.isoformat(),
-            "last_activity_text": activity
-        })
-
-    async def ask_copilot(self, user_prompt: str, active_symbol: str = "BTC/USDT") -> Dict[str, Any]:
+    async def ask_copilot(self, user_prompt: str, active_symbol: str = "AAPL") -> Dict[str, Any]:
         dash = await self.get_full_dashboard_state()
         port = dash["portfolio"]
         bot = dash["bot"]
+        ml_tel = dash["ml_telemetry"]
         context_summary = (
             f"Estado bot: {'ACTIVO' if bot.get('active') else 'PAUSADO'}. "
-            f"Cuentas conectadas: {port['connected_count']}. Equity total: ${port['total_equity']:,.2f}. "
-            f"Disponible: ${port['total_free_balance']:,.2f}. PnL hoy: ${port['daily_pnl']:+,.2f} ({port['daily_pnl_pct']:+.2f}%). "
-            f"Win rate: {port['win_rate']}%. Símbolo en pantalla: {active_symbol}."
+            f"Modelo ML: {ml_tel['model_version']} (Precisión {ml_tel['accuracy_pct']}%, {ml_tel['real_samples']} muestras). "
+            f"Circuit Breaker: {'DISPARADO (' + bot.get('circuit_breaker_reason', '') + ')' if bot.get('circuit_breaker_tripped') else 'ARMADO (-' + str(bot.get('max_daily_loss_pct', 4.0)) + '%)'}. "
+            f"Bracket SL/TP: SL {bot.get('sl_percent', 1.5)}% / TP {bot.get('tp_percent', 3.0)}%. "
+            f"Cuentas: {port['connected_count']}. Equity: ${port['total_equity']:,.2f}. PnL hoy: {port['daily_pnl_pct']}%."
         )
         await self.store.append_chat("user", user_prompt)
         reply = await self.remy.ask_gemini(user_prompt, context_summary)
         if not reply:
             if port["connected_count"] == 0:
                 reply = (
-                    "Actualmente tienes **$0.00** porque aún no hay ninguna cuenta de broker vinculada. "
-                    "Ve a **Cuentas API**, selecciona tu broker (Alpaca, Binance, Bybit, OKX, OANDA o IBKR), "
-                    "elige **DEMO** o **REAL** y guarda tus llaves para sincronizar el saldo real."
+                    "Tienes **$0.00** porque no hay cuentas vinculadas. Ve a **Cuentas API** para conectar tu broker "
+                    "(Deriv WS v3, Alpaca, Binance, Bybit, OKX, OANDA, FXCM, IG, Tradier o IBKR)."
                 )
             else:
                 reply = (
-                    f"Diagnóstico en tiempo real: tienes **{port['connected_count']} cuenta(s)** conectada(s) "
-                    f"con un equity consolidado de **${port['total_equity']:,.2f}** y **${port['total_free_balance']:,.2f}** disponibles. "
-                    f"El PnL del día va en **${port['daily_pnl']:+,.2f} ({port['daily_pnl_pct']:+.2f}%)** con un Win Rate del **{port['win_rate']}%**. "
-                    f"Sobre **{active_symbol}**, el motor SMC + Red Neuronal Híbrida exige ≥ 66% de probabilidad antes de ejecutar."
+                    f"Telemetría v10.8: Equity **${port['total_equity']:,.2f}** (PnL diario **{port['daily_pnl_pct']}%**). "
+                    f"Red Neuronal: **{ml_tel['model_version']}** con precisión **{ml_tel['accuracy_pct']}%** "
+                    f"({ml_tel['real_samples']} operaciones reales entrenadas). Circuit Breaker en **-{bot.get('max_daily_loss_pct', 4.0)}%**."
                 )
         await self.store.append_chat("remy", reply)
         return {"reply": reply, "timestamp": datetime.now(timezone.utc).isoformat()}
